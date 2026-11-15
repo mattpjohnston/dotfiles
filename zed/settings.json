@@ -187,10 +187,16 @@
     },
     "grok-build": { "type": "registry" },
     "opencode": {
+      "default_config_options": {
+        "effort": "max"
+      },
       "type": "custom",
       "command": "/opt/homebrew/bin/opencode",
       "args": ["acp"]
     },
-    "pi-acp": { "type": "registry" }
+    "pi-acp": { "default_config_options": {
+                     "model": "xai/grok-4.7"
+                },
+                "type": "registry" }
   }
 }
