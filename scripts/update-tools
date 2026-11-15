@@ -1,19 +1,31 @@
 #!/bin/sh
-# CLI/development updates only; OS, desktop and service updates stay in shell wrappers.
+# Homebrew packages (including brew services) and development tools; OS updates stay in shell wrappers.
 set -eu
-repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 step() { printf '\n==> %s\n' "$1"; }
-step 'Homebrew CLI baseline'
+step 'Homebrew baseline and all installed packages'
 brew update
-HOMEBREW_NO_INSTALL_CLEANUP=1 HOMEBREW_NO_AUTOREMOVE=1 brew bundle upgrade --file="$repo/Brewfile"
+brew bundle upgrade --file="$repo/Brewfile"
+brew upgrade --greedy-auto-updates
 step 'pnpm Node LTS and global applications'
 pnpm runtime set node lts -g
-pnpm update -g --latest '!node' '!pnpm'
+# The Node runtime is a pnpm engine pin, not a dependency, so this leaves it on LTS.
+pnpm update -g --latest
 step 'Web editor tools (preserving Astro TypeScript 6 SDK)'
 pnpm --dir "$repo/editor-tools" update --latest '!typescript'
 pnpm --dir "$repo/editor-tools" update typescript
+step 'Pi extensions (Pi itself is a pnpm global above)'
+pi update --extensions
+step 'Antigravity CLI'
+agy update
 step 'uv Python runtimes and tools'
 uv python upgrade
+# Installs a new minor release when one ships and points python/python3 at it.
+uv python install --default --preview-features python-install-default
 uv tool upgrade --all
 step 'Rust toolchains and components'
 rustup update --no-self-update
+step 'pstack skills for Cursor and agents'
+"$repo/scripts/sync-pstack"
+step 'Agent skills from skills.sh (Cloudflare, Modern Web Guidance)'
+pnpm dlx skills@latest update -g -y
