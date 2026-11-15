@@ -63,8 +63,9 @@ Retain npm/npx for compatibility; there are no npm-to-pnpm aliases.
 
 Pi remains installed with pnpm. Set `"npmCommand": ["pnpm"]` in
 `~/.pi/agent/settings.json` for its extension packages and retain `npm:` source
-references. Codex, Claude, Copilot and Grok retain their Brew cask owners; Hermes
-retains its existing upstream/private-environment installation and updater.
+references. Codex, Claude, Copilot and Grok retain their Brew cask owners. The
+Antigravity CLI (`agy`) keeps its upstream binary in `~/.local/bin` and its own
+updater. Hermes is installed on Atlas only, with its upstream installer and updater.
 Existing application settings, credentials and sessions remain in place.
 
 ## Neovim
@@ -113,15 +114,20 @@ Update Neovim plugins/parsers explicitly, reviewing the plugin lockfile diff:
 
 ## Updates
 
-Run `update` in a fresh shell for the shared CLI/editor updater; `updateall`
-retains the platform's additional application/service update stage. The shared
-implementation is `scripts/update-tools`:
+Run `update` in a fresh shell. It is the single routine for the shared CLI/editor
+updates and each machine's additional update stages. The shared implementation
+is `scripts/update-tools`:
 
-1. Brew update and Bundle upgrade for the CLI manifest.
-2. pnpm Node LTS and global CLI updates, excluding Node/pnpm from package updates.
+1. Brew update, Bundle upgrade for the CLI manifest, then upgrade all installed
+   Homebrew packages, including casks marked as auto-updating.
+2. pnpm Node LTS, then `pnpm update -g --latest` for every global package. The
+   Node runtime is an engine pin rather than a dependency, so it stays on LTS.
 3. pnpm editor-tool updates, preserving the Astro SDK's TypeScript 6 constraint.
-4. uv Python/tool updates, including Ruff/ty.
-5. rustup toolchain/component updates without rustup self-update.
+4. Pi extension updates (`pi update --extensions`); Pi itself updates in step 2.
+5. Antigravity CLI self-update (`agy update`).
+6. uv Python patch upgrades, `uv python install --default` so `python`/`python3`
+   follow the newest release, then uv tool updates, including Ruff/ty.
+7. rustup toolchain/component updates without rustup self-update.
 
 The explicit pnpm `--latest` steps deliberately advance ordinary tools across
 major versions. The editor SDK is excluded and updated within its declared range.
@@ -130,10 +136,20 @@ or change their manifests/lockfiles. Copilot's cask uses `greedy: true` so Bundl
 includes it despite upstream auto-update support. Keep Brew-owned agent updates
 under Brew rather than invoking separate downloaders.
 
-Atlas's wrapper also updates Fedora and system Flatpak packages. Its existing
-explicit service/Hermes update stage remains separate from the shared script;
-Mac updateall also runs Hermes's updater when installed. Firmware, reboots and
-Neovim plugin/parser updates are separate operations.
+The machine-wide Brew upgrade includes packages outside the shared Brewfile.
+Pinned formulae stay pinned. Casks with an unversioned `latest` release are not
+forcibly reinstalled on every run; use `brew upgrade --cask --greedy <name>` when
+you want to refresh one explicitly.
+
+Test the update stages with `node --test scripts/test-update-tools.mjs`.
+These integration tests need registry access and use temporary projects and an
+isolated `PNPM_HOME`; they do not update your installed tools.
+
+Atlas's `update` also updates Fedora and system Flatpak packages, then runs
+Podman's service auto-update and Hermes's updater. The Mac runs the shared
+CLI/editor updater. Firmware, reboots and Neovim plugin/parser updates are
+separate operations. The overlapping `updateall` and tool/service update helpers
+have been removed.
 
 Shell startup files do not configure Atlas desktop/user-service launches. Keep
 `~/.config/environment.d/60-pnpm.conf` aligned with the directories above, run

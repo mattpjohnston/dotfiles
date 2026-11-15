@@ -1,0 +1,58 @@
+#!/bin/bash
+# Keeps every harness on the latest upstream pstack (cursor/plugins main):
+#   ~/.agents/skills  Pi, Codex and Grok read skills here. Grok's own pstack plugin stays disabled in ~/.grok/config.toml.
+#   ~/.cursor/skills  Cursor syncs this to cloud agents, so the heavy skills stay out until revenue.
+#   ~/.agents/pstack  README, guide and agent files that ~/.agents/pstack/HARNESS.md points pi and Codex at.
+#   Claude Code       the pstack@cursor-plugins plugin, installed from this checkout.
+set -euo pipefail
+export PATH=/opt/homebrew/bin:/usr/bin:/bin
+C="$HOME/.cache/checkouts/github.com/cursor/plugins"
+SRC="$C/pstack/skills"
+EXCL="swarm arena interrogate reflect setup-pstack"
+# Upstream ships every skill with disable-model-invocation: true. These few are cheap enough that
+# agents may pick them on their own when relevant; the rest still need a slash command.
+AUTO="tdd unslop benchmark-checklist principle-model-the-domain principle-boundary-discipline principle-fix-root-causes principle-prove-it-works principle-test-behavior-not-implementation principle-sequence-verifiable-units principle-attack-the-premise principle-minimize-reader-load"
+
+CLAUDE_SKILLS="$C/harness/pstack/claude-code/skills"
+
+allow_model_invocation() {
+  for n in $AUTO; do
+    f="$1/$n/SKILL.md"
+    sed -i '' '2,/^---$/ s/^disable-model-invocation: true$/disable-model-invocation: false/' "$f"
+    if grep -q '^disable-model-invocation: true$' "$f"; then echo "sync-pstack: flag left on in $f" >&2; exit 1; fi
+  done
+}
+
+# Claude Code reads the plugin straight from this checkout, so the flag edits live in it.
+# Undo them before pulling so upstream changes to those files apply cleanly.
+for n in $AUTO; do git -C "$C" checkout -- "harness/pstack/claude-code/skills/$n/SKILL.md"; done
+git -C "$C" pull --ff-only --quiet
+v=$(grep -m1 '"version"' "$C/pstack/plugin.json" | tr -dc '0-9.')
+sha=$(git -C "$C" rev-parse --short HEAD)
+
+for DEST in "$HOME/.cursor/skills" "$HOME/.agents/skills"; do
+  mkdir -p "$DEST"
+  for s in "$SRC"/*/; do
+    n=$(basename "$s")
+    if [ "$DEST" = "$HOME/.cursor/skills" ]; then case " $EXCL " in *" $n "*) continue;; esac; fi
+    rsync -a --delete "$s" "$DEST/$n/"
+  done
+  if [ "$DEST" = "$HOME/.cursor/skills" ]; then
+    for n in $EXCL; do rm -rf "${DEST:?}/$n"; done
+    for p in orchestrate.md autopilot-full.md autopilot-stack.md; do rm -f "$DEST/poteto-mode/playbooks/$p"; done
+    note="Not synced: $EXCL."
+  else
+    allow_model_invocation "$DEST"
+    note="All skills synced."
+  fi
+  printf 'pstack %s, commit %s, synced %s. %s\n' "$v" "$sha" "$(date -u +%FT%TZ)" "$note" > "$DEST/PSTACK.md"
+done
+
+mkdir -p "$HOME/.agents/pstack"
+rsync -a --delete "$C/pstack/agents" "$C/pstack/docs" "$HOME/.agents/pstack/"
+cp "$C/pstack/README.md" "$C/pstack/LICENSE" "$HOME/.agents/pstack/"
+
+claude plugin marketplace update cursor-plugins
+claude plugin update pstack@cursor-plugins
+allow_model_invocation "$CLAUDE_SKILLS"
+echo "sync-pstack: pstack $v ($sha) in all harnesses; Claude Code picks it up in new sessions."

@@ -44,16 +44,20 @@ brew "rustup"
 brew "neovim"
 brew "tree-sitter-cli"
 brew "tombi"
+brew "shellcheck"
 
 # Coding agents; CLI-only casks belong in the baseline too.
 brew "anomalyco/tap/opencode-v2", trusted: true
-# Pi is installed through pnpm above. Hermes retains its upstream installer
-# and updater: both Homebrew formulae would pull in Homebrew Node.
+# Pi is installed through pnpm above. Hermes is Atlas-only, via its upstream
+# installer: both Homebrew formulae would pull in Homebrew Node.
 brew "herdr"
-cask "claude-code"
+cask "claude-code@latest"
 cask "codex"
 cask "copilot-cli", greedy: true # update through Brew even though upstream supports auto-updates
 cask "grok-build"
+
+# Secrets management
+cask "1password-cli"
 
 # Cloud, networking and file utilities
 brew "awscli"
