@@ -1,0 +1,45 @@
+{
+  "bundleId": "com.knollsoft.Rectangle",
+  "defaults": {
+    "alternateDefaultShortcuts": {
+      "bool": true
+    },
+    "centerHalfCycles": {
+      "int": 1
+    },
+    "gapSize": {
+      "float": 10
+    }
+  },
+  "shortcuts": {
+    "center": {
+      "keyCode": 8,
+      "modifierFlags": 786432
+    },
+    "centerHalf": {
+      "keyCode": 3,
+      "modifierFlags": 786432
+    },
+    "firstFourth": {
+      "keyCode": 33,
+      "modifierFlags": 786432
+    },
+    "firstThird": {
+      "keyCode": 2,
+      "modifierFlags": 786432
+    },
+    "lastFourth": {
+      "keyCode": 30,
+      "modifierFlags": 786432
+    },
+    "lastThird": {
+      "keyCode": 5,
+      "modifierFlags": 786432
+    },
+    "maximize": {
+      "keyCode": 36,
+      "modifierFlags": 786432
+    }
+  },
+  "version": "112"
+}

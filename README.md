@@ -15,6 +15,12 @@ ln -s ~/repos/dotfiles/starship.toml ~/.config/starship.toml
 ln -s ~/repos/dotfiles/Brewfile ~/.Brewfile
 ```
 
+On macOS, apply the Rectangle window-management config after installing via Brew Bundle (Rectangle refuses symlinked `RectangleConfig.json` files):
+
+```sh
+./scripts/apply-rectangle
+```
+
 ## Homebrew
 
 Install Homebrew using its [official installer](https://brew.sh), reviewing the
