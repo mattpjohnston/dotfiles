@@ -1,0 +1,36 @@
+#!/bin/sh
+# Apply Rectangle preferences and shortcuts from rectangle/RectangleConfig.json (macOS only).
+set -eu
+
+if [ "$(uname -s)" != "Darwin" ]; then
+  echo "apply-rectangle: macOS only" >&2
+  exit 0
+fi
+
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+cfg="$repo/rectangle/RectangleConfig.json"
+domain=$(jq -r '.bundleId' "$cfg")
+
+jq -r '.defaults | to_entries[] | .key as $k | .value | to_entries[0] | [$k, .key, (.value | tostring)] | @tsv' "$cfg" |
+  while IFS='	' read -r key typ val; do
+    case "$typ" in
+      bool) defaults write "$domain" "$key" -bool "$val" ;;
+      int) defaults write "$domain" "$key" -int "$val" ;;
+      float|double) defaults write "$domain" "$key" -float "$val" ;;
+      string) defaults write "$domain" "$key" -string "$val" ;;
+    esac
+  done
+
+# Unbind centerThird so Rectangle's default Ctrl+Opt+F does not collide with centerHalf.
+defaults write "$domain" centerThird -dict
+
+jq -r '.shortcuts | to_entries[] | [.key, (.value.keyCode | tostring), (.value.modifierFlags | tostring)] | @tsv' "$cfg" |
+  while IFS='	' read -r action kc mf; do
+    defaults write "$domain" "$action" -dict keyCode -int "$kc" modifierFlags -int "$mf"
+  done
+
+if pgrep -x Rectangle >/dev/null 2>&1; then
+  osascript -e 'tell application "Rectangle" to quit' >/dev/null 2>&1 || true
+  sleep 1
+  open -a Rectangle
+fi

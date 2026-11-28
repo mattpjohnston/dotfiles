@@ -65,5 +65,8 @@ brew "awscli"
 # Media, document and font processing CLIs
 brew "ffmpeg"
 
+# macOS window management
+cask "rectangle" if OS.mac?
+
 # Diagnostics
 brew "valgrind" if OS.linux?
