@@ -1,6 +1,7 @@
 # Appearance
 font-family = "Menlo"
-font-size = 15
+font-size = 18
+adjust-cell-height = 10%
 theme = light:Alabaster-Light,dark:Alabaster-Dark
 
 # Window layout
