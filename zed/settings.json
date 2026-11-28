@@ -11,10 +11,14 @@
     "dark": "Colored Zed Icons Theme Dark"
   },
   "ui_font_family": "SF Pro Text",
+  "ui_font_size": 16,
   "buffer_font_family": "Menlo",
-  "buffer_line_height": "standard",
+  "buffer_font_size": 19,
+  "buffer_line_height": {
+    "custom": 1.4
+  },
   "agent_ui_font_size": 16,
-  "agent_buffer_font_size": 15,
+  "agent_buffer_font_size": 18,
 
   // Windows and panels
   "default_open_behavior": "new_window",
