@@ -69,10 +69,19 @@ Retain npm/npx for compatibility; there are no npm-to-pnpm aliases.
 
 Pi remains installed with pnpm. Set `"npmCommand": ["pnpm"]` in
 `~/.pi/agent/settings.json` for its extension packages and retain `npm:` source
-references. Codex, Claude, Copilot and Grok retain their Brew cask owners. The
-Antigravity CLI (`agy`) keeps its upstream binary in `~/.local/bin` and its own
-updater. Hermes is installed on Atlas only, with its upstream installer and updater.
-Existing application settings, credentials and sessions remain in place.
+references. Codex, Claude, Copilot, Grok and Antigravity CLI retain their Brew
+cask owners. Hermes is installed on Atlas only, with its upstream installer and
+updater. Existing application settings, credentials and sessions remain in
+place.
+
+## Agent working method
+
+`~/.agents/AGENTS.md` is the shared policy; `~/.agents/README.md` describes client
+entry points. Start with the current model and native tools, adding handoffs or
+delegation only when useful. Native settings retain their model/permission/auth
+ownership. There is no new skill, routing generator or orchestration framework.
+Research and implementation evidence live in `~/Documents/agent-methodology/`;
+ordinary tasks do not need to read that report.
 
 ## Neovim
 
@@ -126,14 +135,13 @@ is `scripts/update-tools`:
 
 1. Brew update, Bundle upgrade for the CLI manifest, then upgrade all installed
    Homebrew packages, including casks marked as auto-updating.
-2. pnpm Node LTS, then `pnpm update -g --latest` for every global package. The
-   Node runtime is an engine pin rather than a dependency, so it stays on LTS.
+2. pnpm Node LTS, then `pnpm update -g --latest` for every global package
+   other than runtimes (`node`, `deno`, `bun`, `pnpm`), so Node stays on LTS.
 3. pnpm editor-tool updates, preserving the Astro SDK's TypeScript 6 constraint.
 4. Pi extension updates (`pi update --extensions`); Pi itself updates in step 2.
-5. Antigravity CLI self-update (`agy update`).
-6. uv Python patch upgrades, `uv python install --default` so `python`/`python3`
+5. uv Python patch upgrades, `uv python install --default` so `python`/`python3`
    follow the newest release, then uv tool updates, including Ruff/ty.
-7. rustup toolchain/component updates without rustup self-update.
+6. rustup toolchain/component updates without rustup self-update.
 
 The explicit pnpm `--latest` steps deliberately advance ordinary tools across
 major versions. The editor SDK is excluded and updated within its declared range.

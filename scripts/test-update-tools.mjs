@@ -80,3 +80,7 @@ test("Pi only updates extensions; pnpm owns the Pi package", () => {
   const output = run(`pi() { printf '%s\\n' "$*"; }\n${stage}`);
   assert.equal(output, "update --extensions\n");
 });
+
+test("Homebrew owns Antigravity CLI instead of self-updating via agy", () => {
+  assert.doesNotMatch(script, /^\s*agy update\b/m);
+});

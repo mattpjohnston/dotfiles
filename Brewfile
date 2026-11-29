@@ -50,7 +50,7 @@ brew "shellcheck"
 brew "anomalyco/tap/opencode-v2", trusted: true
 # Pi is installed through pnpm above. Hermes is Atlas-only, via its upstream
 # installer: both Homebrew formulae would pull in Homebrew Node.
-brew "herdr"
+cask "antigravity-cli"
 cask "claude-code@latest"
 cask "codex"
 cask "copilot-cli", greedy: true # update through Brew even though upstream supports auto-updates

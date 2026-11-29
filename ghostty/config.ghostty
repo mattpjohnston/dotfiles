@@ -19,3 +19,6 @@ right-click-action = paste
 # Quick terminal
 keybind = global:ctrl+space=toggle_quick_terminal
 quick-terminal-screen = mouse
+
+# Optional machine-local overrides (untracked)
+config-file = ?local.ghostty

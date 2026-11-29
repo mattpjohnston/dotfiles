@@ -271,9 +271,11 @@ vim.keymap.set('n', '<leader>h', function()
 end, { desc = 'Toggle inlay hints' })
 
 -- Theme (light or dark follows the terminal background)
-vim.pack.add({ 'https://github.com/dchinmay2/alabaster.nvim' })
-vim.cmd.colorscheme('alabaster')
-
--- Monokai Pro Spectrum (dark) / Light: follow the terminal background.
--- vim.pack.add({ 'https://github.com/loctvl842/monokai-pro.nvim' })
--- vim.cmd.colorscheme(vim.o.background == 'light' and 'monokai-pro-light' or 'monokai-pro-spectrum')
+if vim.fn.has('mac') == 1 then
+  vim.pack.add({ 'https://github.com/dchinmay2/alabaster.nvim' })
+  vim.cmd.colorscheme('alabaster')
+else
+  vim.pack.add({ 'https://github.com/scottmckendry/cyberdream.nvim' })
+  require('cyberdream').setup({ variant = 'auto' })
+  vim.cmd.colorscheme('cyberdream')
+end
