@@ -10,7 +10,7 @@
     "light": "Colored Zed Icons Theme Light",
     "dark": "Colored Zed Icons Theme Dark"
   },
-  "ui_font_family": "SF Pro Text",
+  "ui_font_family": "Inter",
   "ui_font_size": 16,
   "buffer_font_family": "Menlo",
   "buffer_font_size": 19,
@@ -195,12 +195,14 @@
         "effort": "max"
       },
       "type": "custom",
-      "command": "/opt/homebrew/bin/opencode",
+      "command": "opencode",
       "args": ["acp"]
     },
-    "pi-acp": { "default_config_options": {
-                     "model": "xai/grok-4.7"
-                },
-                "type": "registry" }
+    "pi-acp": {
+      "default_config_options": {
+        "model": "claude-bridge/claude-opus-5-5"
+      },
+      "type": "registry"
+    }
   }
 }

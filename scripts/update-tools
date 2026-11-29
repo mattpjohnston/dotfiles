@@ -9,15 +9,16 @@ brew bundle upgrade --file="$repo/Brewfile"
 brew upgrade --greedy-auto-updates
 step 'pnpm Node LTS and global applications'
 pnpm runtime set node lts -g
-# The Node runtime is a pnpm engine pin, not a dependency, so this leaves it on LTS.
-pnpm update -g --latest
+# pnpm 12.23+ tracks global runtimes as dependencies, so exclude them explicitly.
+pnpm_globals=$(pnpm list -g --json | jq -r '.[].dependencies // {} | keys[] | select(. != "node" and . != "deno" and . != "bun" and . != "pnpm")')
+if [ -n "$pnpm_globals" ]; then
+  printf '%s\n' "$pnpm_globals" | xargs pnpm update -g --latest
+fi
 step 'Web editor tools (preserving Astro TypeScript 6 SDK)'
 pnpm --dir "$repo/editor-tools" update --latest '!typescript'
 pnpm --dir "$repo/editor-tools" update typescript
 step 'Pi extensions (Pi itself is a pnpm global above)'
 pi update --extensions
-step 'Antigravity CLI'
-agy update
 step 'uv Python runtimes and tools'
 uv python upgrade
 # Installs a new minor release when one ships and points python/python3 at it.
