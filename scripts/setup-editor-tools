@@ -4,7 +4,7 @@ set -eu
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 pnpm runtime set node lts -g
 pnpm add -g npm typescript @earendil-works/pi-coding-agent
-pnpm --dir "$repo/editor-tools" install --frozen-lockfile
+pnpm --dir "$repo/editor-tools" install
 uv tool install ruff
 uv tool install ty
 rustup default stable

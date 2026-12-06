@@ -14,5 +14,7 @@ zed/themes/*
 !zed/themes/cyberdream-light.json
 !zed/themes/cyberdream-muted.json
 
-# Central editor dependencies; keep their manifest and lockfile tracked.
+# Written by `update` and vim.pack on each machine, so not shared.
 editor-tools/node_modules/
+editor-tools/pnpm-lock.yaml
+nvim/nvim-pack-lock.json
