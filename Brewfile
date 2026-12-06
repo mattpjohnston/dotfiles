@@ -33,6 +33,8 @@ brew "llvm" # clangd; keep native compiler/debugger defaults
 #   pnpm runtime set node lts -g
 #   pnpm add -g npm @earendil-works/pi-coding-agent
 # uv continues managing project Pythons.
+brew "go"
+brew "golangci-lint"
 brew "pnpm"
 brew "uv"
 # Python editor tools are installed with uv; see scripts/setup-editor-tools.
