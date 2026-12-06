@@ -3,10 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
-
-const root = fileURLToPath(new URL("..", import.meta.url));
 
 const script = readFileSync(new URL("./update-tools", import.meta.url), "utf8");
 
@@ -91,7 +88,7 @@ test("Pi only updates extensions; pnpm owns the Pi package", () => {
 function secondUpdaterViolations(source) {
   const violations = [];
   for (const raw of source.split("\n")) {
-    const line = raw.trim();
+    const line = raw.trim().replace(/^command\s+(?:-p\s+)?/, "");
     if (!line || line.startsWith("#")) continue;
     const selfUpdate = line.match(/\b(pnpm self-update|uv self(?: |-)?update|rustup self update)\b/);
     if (selfUpdate) {
@@ -135,12 +132,16 @@ test("update-tools gives each tool one updater", () => {
 });
 
 test("f85bc60's agy update is rejected, and the Pi and rustup lines there are kept", () => {
-  const historical = spawnSync("git", ["show", "f85bc60:scripts/update-tools"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  assert.equal(historical.status, 0, historical.stderr);
-  const violations = secondUpdaterViolations(historical.stdout);
+  // f85bc60 is not fetched by a depth-one checkout, so keep its lines inline.
+  const historical = [
+    "step 'Pi extensions (Pi itself is a pnpm global above)'",
+    "pi update --extensions",
+    "step 'Antigravity CLI'",
+    "agy update",
+    "step 'Rust toolchains and components'",
+    "rustup update --no-self-update",
+  ].join("\n");
+  const violations = secondUpdaterViolations(historical);
   assert.deepEqual(violations, [
     "`agy update` is a second updater. Homebrew owns the antigravity-cli cask (the agy binary). Delete the line; `brew upgrade` or the pnpm global update stage already moves this tool.",
   ]);
@@ -150,4 +151,10 @@ test("a full Pi update and a rustup self-update are rejected", () => {
   assert.match(secondUpdaterViolations("pi update\n")[0], /pi update --extensions/);
   assert.match(secondUpdaterViolations("rustup update\n")[0], /rustup update --no-self-update/);
   assert.deepEqual(secondUpdaterViolations("pi update --extensions\nrustup update --no-self-update\n"), []);
+});
+
+test("a command-prefixed agy update is still a second updater", () => {
+  assert.deepEqual(secondUpdaterViolations("command agy update\n"), [
+    "`agy update` is a second updater. Homebrew owns the antigravity-cli cask (the agy binary). Delete the line; `brew upgrade` or the pnpm global update stage already moves this tool.",
+  ]);
 });
