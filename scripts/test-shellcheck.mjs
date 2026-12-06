@@ -15,6 +15,10 @@ function gitShow(spec) {
   return result.stdout;
 }
 
+function hasCommit(rev) {
+  return spawnSync("git", ["cat-file", "-e", `${rev}^{commit}`], { cwd: root }).status === 0;
+}
+
 function shellcheck(files) {
   const result = spawnSync("shellcheck", files, { encoding: "utf8" });
   assert.notEqual(
@@ -32,7 +36,12 @@ function shellScripts() {
     .map((name) => join(scriptsDir, name));
 }
 
-test("shellcheck reports the empty CDPATH assignment that a219764 left in both scripts", () => {
+test("shellcheck reports the empty CDPATH assignment that a219764 left in both scripts", (t) => {
+  const missing = ["a219764", "f85bc60"].filter((rev) => !hasCommit(rev));
+  if (missing.length > 0) {
+    t.skip(`shallow checkout lacks ${missing.join(", ")}; fetch full history to run this check`);
+    return;
+  }
   const directory = mkdtempSync(join(tmpdir(), "shellcheck-history-"));
   try {
     for (const spec of ["a219764:scripts/setup-editor-tools", "a219764:scripts/update-tools"]) {
