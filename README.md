@@ -46,6 +46,8 @@ After Brew Bundle, provision the ecosystem tools explicitly:
 ./scripts/setup-editor-tools
 ```
 
+`node --test scripts/test-shellcheck.mjs` runs shellcheck on every script in `scripts/`.
+
 The setup script does not change application projects or their lockfiles. The
 central web-tool manifest and lockfile are in `editor-tools/`. Its TypeScript 6
 package is an Astro language-server SDK, while pnpm's separate global TypeScript
