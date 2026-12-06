@@ -6,7 +6,6 @@
 ghostty/local.ghostty
 
 # Local themes; keep the custom themes used by these configs
-helix/themes/
 ghostty/themes/*
 !ghostty/themes/Alabaster-Dark
 !ghostty/themes/Alabaster-Light
