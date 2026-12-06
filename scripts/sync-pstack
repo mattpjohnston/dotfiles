@@ -16,7 +16,7 @@ SRC="$C/pstack/skills"
 CURSOR_SKIP="setup-pstack"
 MODEL_INVOCABLE="tdd unslop benchmark-checklist principle-model-the-domain principle-boundary-discipline principle-fix-root-causes principle-prove-it-works principle-test-behavior-not-implementation principle-sequence-verifiable-units principle-attack-the-premise principle-minimize-reader-load"
 
-CLAUDE_SKILLS="$C/harness/pstack/claude-code/skills"
+CLAUDE_MARKETPLACE="$ROOT/.agents/claude-marketplace"
 
 # Codex ignores disable-model-invocation and lists every skill it finds in each session's prompt.
 # agents/openai.yaml is Codex's own switch.
@@ -44,7 +44,6 @@ allow_model_invocation() {
 }
 
 if [ -z "$DRY" ]; then
-  for n in $MODEL_INVOCABLE; do git -C "$C" checkout -- "harness/pstack/claude-code/skills/$n/SKILL.md"; done
   git -C "$C" pull --ff-only --quiet
 else
   echo "sync-pstack: dry run into $DRY (checkout left as is, no git pull)"
@@ -78,15 +77,21 @@ for f in README.md LICENSE; do
   cp "$C/pstack/$f" "$ROOT/.agents/pstack/$f"
 done
 
+mkdir -p "$CLAUDE_MARKETPLACE/.claude-plugin"
+rsync -a --delete "$C/harness/pstack/claude-code/" "$CLAUDE_MARKETPLACE/pstack/"
+allow_model_invocation "$CLAUDE_MARKETPLACE/pstack/skills"
+jq '{name: "pstack-local", owner, plugins: [.plugins[] | select(.name == "pstack") | .source = "./pstack"]}' \
+  "$C/.claude-plugin/marketplace.json" > "$CLAUDE_MARKETPLACE/.claude-plugin/marketplace.json"
+
 if [ -n "$DRY" ]; then
-  mkdir -p "$DRY/claude-code-skills"
-  for n in $MODEL_INVOCABLE; do rsync -a "$CLAUDE_SKILLS/$n/" "$DRY/claude-code-skills/$n/"; done
-  allow_model_invocation "$DRY/claude-code-skills"
-  echo "sync-pstack: would run: claude plugin marketplace update cursor-plugins; claude plugin update pstack@cursor-plugins"
+  echo "sync-pstack: would run: claude plugin marketplace update pstack-local; claude plugin update pstack@pstack-local"
   echo "sync-pstack: dry run done: pstack $v ($sha) in $DRY"
   exit 0
 fi
-claude plugin marketplace update cursor-plugins
-claude plugin update pstack@cursor-plugins
-allow_model_invocation "$CLAUDE_SKILLS"
+if ! claude plugin marketplace list --json | jq -e 'any(.[]; .name == "pstack-local")' >/dev/null; then
+  claude plugin marketplace add "$CLAUDE_MARKETPLACE"
+  claude plugin install pstack@pstack-local
+fi
+claude plugin marketplace update pstack-local
+claude plugin update pstack@pstack-local
 echo "sync-pstack: pstack $v ($sha) in all harnesses; Claude Code picks it up in new sessions."
