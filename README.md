@@ -1,23 +1,26 @@
 # dotfiles
 
-Configuration for my Mac and for ws, my Fedora machine.
+Configuration for my two Macs and for ws, my Fedora desktop.
 
 ## Setup
 
-Clone the repo and link the configs. Move any existing config aside first.
+Clone the repo and link the configs. Move any existing config aside first. Zed keeps its prompt library in `~/.config/zed`, so only its config files are linked.
 
 ```sh
 git clone https://github.com/mattpjohnston/dotfiles.git ~/repos/dotfiles
-mkdir -p ~/.config
-for d in ghostty zed nvim; do
+mkdir -p ~/.config/zed
+for d in ghostty nvim; do
   [ -e "$HOME/.config/$d" ] && [ ! -L "$HOME/.config/$d" ] && { echo "move ~/.config/$d aside first"; break; }
   ln -sfn "$HOME/repos/dotfiles/$d" "$HOME/.config/$d"
+done
+for f in settings.json keymap.json themes; do
+  ln -s "$HOME/repos/dotfiles/zed/$f" "$HOME/.config/zed/$f"
 done
 ln -s ~/repos/dotfiles/starship.toml ~/.config/starship.toml
 ln -s ~/repos/dotfiles/Brewfile ~/.Brewfile
 ```
 
-On the Mac, also link the Rex config and apply the Rectangle config. Rectangle ignores a symlinked config file, so the script imports it.
+On a Mac, also link the Rex config and apply the Rectangle config. Rectangle ignores a symlinked config file, so the script imports it.
 
 ```sh
 mkdir -p ~/.config/rex
@@ -60,7 +63,7 @@ Install the syntax parsers once on each machine:
 :TSInstall c cpp rust python typescript tsx javascript astro html css json yaml toml markdown markdown_inline bash lua vim vimdoc query diff gitcommit
 ```
 
-Update plugins and parsers by hand, and review the lockfile diff:
+Update plugins and parsers by hand:
 
 ```vim
 :lua vim.pack.update()
