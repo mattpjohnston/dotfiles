@@ -3,7 +3,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 const script = readFileSync(new URL("./update-tools", import.meta.url), "utf8");
 
@@ -81,6 +84,70 @@ test("Pi only updates extensions; pnpm owns the Pi package", () => {
   assert.equal(output, "update --extensions\n");
 });
 
-test("Homebrew owns Antigravity CLI instead of self-updating via agy", () => {
-  assert.doesNotMatch(script, /^\s*agy update\b/m);
+// Each tool has one owner. brew update / brew upgrade moves Homebrew packages.
+// pnpm update moves pnpm-owned packages. Anything else that runs `<tool> update`
+// is a second updater: agy update shipped in f85bc60, and a full `pi update`
+// would update the package pnpm already owns.
+function secondUpdaterViolations(source) {
+  const violations = [];
+  for (const raw of source.split("\n")) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const selfUpdate = line.match(/\b(pnpm self-update|uv self(?: |-)?update|rustup self update)\b/);
+    if (selfUpdate) {
+      violations.push(
+        `\`${selfUpdate[1]}\` replaces a Homebrew-owned tool. Delete it; \`brew upgrade\` updates pnpm, uv, and rustup.`,
+      );
+      continue;
+    }
+    if (/^pnpm\b/.test(line)) continue;
+    const match = line.match(/^([A-Za-z0-9_.-]+)\s+update\b(.*)$/);
+    if (!match) continue;
+    const [, bin, rest] = match;
+    const args = rest.trim();
+    if (bin === "brew") continue;
+    if (bin === "pi") {
+      if (args !== "--extensions") {
+        violations.push(
+          "`pi update` refreshes the Pi package, which the pnpm global update already moves. The only Pi line allowed in scripts/update-tools is `pi update --extensions`.",
+        );
+      }
+      continue;
+    }
+    if (bin === "rustup") {
+      if (args !== "--no-self-update") {
+        violations.push(
+          "`rustup update` replaces Homebrew's rustup. The only form allowed in scripts/update-tools is `rustup update --no-self-update`.",
+        );
+      }
+      continue;
+    }
+    const owner = bin === "agy" ? "Homebrew owns the antigravity-cli cask (the agy binary). " : "";
+    violations.push(
+      `\`${bin} update\` is a second updater. ${owner}Delete the line; \`brew upgrade\` or the pnpm global update stage already moves this tool.`,
+    );
+  }
+  return violations;
+}
+
+test("update-tools gives each tool one updater", () => {
+  assert.deepEqual(secondUpdaterViolations(script), []);
+});
+
+test("f85bc60's agy update is rejected, and the Pi and rustup lines there are kept", () => {
+  const historical = spawnSync("git", ["show", "f85bc60:scripts/update-tools"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.equal(historical.status, 0, historical.stderr);
+  const violations = secondUpdaterViolations(historical.stdout);
+  assert.deepEqual(violations, [
+    "`agy update` is a second updater. Homebrew owns the antigravity-cli cask (the agy binary). Delete the line; `brew upgrade` or the pnpm global update stage already moves this tool.",
+  ]);
+});
+
+test("a full Pi update and a rustup self-update are rejected", () => {
+  assert.match(secondUpdaterViolations("pi update\n")[0], /pi update --extensions/);
+  assert.match(secondUpdaterViolations("rustup update\n")[0], /rustup update --no-self-update/);
+  assert.deepEqual(secondUpdaterViolations("pi update --extensions\nrustup update --no-self-update\n"), []);
 });
