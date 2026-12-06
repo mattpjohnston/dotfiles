@@ -58,6 +58,7 @@ for DEST in "$ROOT/.cursor/skills" "$ROOT/.agents/skills"; do
   for s in "$SRC"/*/; do
     n=$(basename "$s")
     if [ "$DEST" = "$ROOT/.cursor/skills" ]; then case " $EXCL " in *" $n "*) continue;; esac; fi
+    [ -L "$DEST/$n" ] && rm "$DEST/$n"
     rsync -a --delete "$s" "$DEST/$n/"
   done
   if [ "$DEST" = "$ROOT/.cursor/skills" ]; then
@@ -72,7 +73,10 @@ done
 
 mkdir -p "$ROOT/.agents/pstack"
 rsync -a --delete "$C/pstack/agents" "$C/pstack/docs" "$ROOT/.agents/pstack/"
-cp "$C/pstack/README.md" "$C/pstack/LICENSE" "$ROOT/.agents/pstack/"
+for f in README.md LICENSE; do
+  [ -L "$ROOT/.agents/pstack/$f" ] && rm "$ROOT/.agents/pstack/$f"
+  cp "$C/pstack/$f" "$ROOT/.agents/pstack/$f"
+done
 
 if [ -n "$DRY" ]; then
   mkdir -p "$DRY/claude-code-skills"
