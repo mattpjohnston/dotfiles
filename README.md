@@ -158,6 +158,8 @@ you want to refresh one explicitly.
 Test the update stages with `node --test scripts/test-update-tools.mjs`.
 These integration tests need registry access and use temporary projects and an
 isolated `PNPM_HOME`; they do not update your installed tools.
+`node --test scripts/test-shared-machines.mjs` rejects a shared file that pins
+PATH or a command to the Mac Homebrew prefix, or that uses BSD in-place sed.
 
 Atlas's `update` also updates Fedora and system Flatpak packages, then runs
 Podman's service auto-update and Hermes's updater. The Mac runs the shared
