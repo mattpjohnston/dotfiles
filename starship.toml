@@ -1,31 +1,35 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
-# One line, with only the modules listed here.
-format = '$hostname$directory$git_branch$git_commit$git_state$git_status$python$cmd_duration$jobs$status$character'
+# Each colour meets WCAG AA (4.5:1) on Rex's light (#ffffff) and dark (#0d1117)
+# backgrounds. shell/prompt-mode.sh switches to the dark palette when the terminal is dark.
+palette = 'light'
+
+# Two lines: location and state, then the prompt character. Only the modules listed here.
+format = '$hostname$directory$git_branch$git_commit$git_state$git_status$python$cmd_duration$jobs$status$line_break$character'
 add_newline = true
 
 [hostname]
 ssh_only = true
 format = '[ssh:$hostname]($style) '
-style = 'bold yellow'
+style = 'host'
 
 [directory]
-style = 'bold blue'
+style = 'accent'
 
 [git_branch]
 format = '[\($branch\)]($style) '
-style = 'purple'
+style = 'branch'
 only_attached = true
 
 [git_commit]
 format = '[\($hash\)]($style) '
-style = 'purple'
+style = 'branch'
 
 [git_state]
-style = 'bold yellow'
+style = 'changes'
 
 [git_status]
-style = 'yellow'
+style = 'changes'
 modified = '!'
 untracked = '?'
 staged = '+'
@@ -40,28 +44,46 @@ diverged = '↑↓'
 # Show an activated environment, without querying a Python interpreter.
 [python]
 format = '[py:$virtualenv]($style) '
-style = ''
+style = 'muted'
 detect_extensions = []
 detect_files = []
 
 [cmd_duration]
 format = '[$duration]($style) '
-style = ''
+style = 'muted'
 
 [jobs]
 symbol = '&'
 number_threshold = 1
-style = ''
+style = 'muted'
 
 [status]
 disabled = false
 format = '[exit:$status]($style) '
-style = 'red'
+style = 'error'
 
 [character]
-success_symbol = '[→](bold green)'
-error_symbol = '[→](bold red)'
-vimcmd_symbol = '[→](bold blue)'
-vimcmd_visual_symbol = '[→](bold blue)'
-vimcmd_replace_symbol = '[→](bold blue)'
-vimcmd_replace_one_symbol = '[→](bold blue)'
+success_symbol = '[❯](ok)'
+error_symbol = '[❯](error)'
+vimcmd_symbol = '[❮](accent)'
+vimcmd_visual_symbol = '[❮](accent)'
+vimcmd_replace_symbol = '[❮](accent)'
+vimcmd_replace_one_symbol = '[❮](accent)'
+
+[palettes.light]
+ok = '#22863a'
+error = '#c8264b'
+accent = '#1e66f5'
+branch = '#8839ef'
+changes = '#c2410c'
+host = '#8a5a00'
+muted = '#6c6f85'
+
+[palettes.dark]
+ok = '#a6e3a1'
+error = '#f38ba8'
+accent = '#89b4fa'
+branch = '#cba6f7'
+changes = '#fab387'
+host = '#f9e2af'
+muted = '#9399b2'

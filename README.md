@@ -15,6 +15,13 @@ ln -s ~/repos/dotfiles/starship.toml ~/.config/starship.toml
 ln -s ~/repos/dotfiles/Brewfile ~/.Brewfile
 ```
 
+For prompt colours that follow the terminal's light/dark mode, add this line to
+`~/.zshrc` or `~/.bashrc` after `eval "$(starship init …)"`:
+
+```sh
+source "$HOME/repos/dotfiles/shell/prompt-mode.sh"
+```
+
 On macOS, apply the Rectangle window-management config after installing via Brew Bundle (Rectangle refuses symlinked `RectangleConfig.json` files):
 
 ```sh
