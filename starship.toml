@@ -1,10 +1,7 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
-# Each colour meets WCAG AA (4.5:1) on Rex's light (#ffffff) and dark (#0d1117)
-# backgrounds. shell/prompt-mode.sh switches to the dark palette when the terminal is dark.
 palette = 'light'
 
-# Two lines: location and state, then the prompt character. Only the modules listed here.
 format = '$hostname$directory$git_branch$git_commit$git_state$git_status$python$cmd_duration$jobs$status$line_break$character'
 add_newline = true
 
@@ -41,7 +38,6 @@ ahead = '↑'
 behind = '↓'
 diverged = '↑↓'
 
-# Show an activated environment, without querying a Python interpreter.
 [python]
 format = '[py:$virtualenv]($style) '
 style = 'muted'

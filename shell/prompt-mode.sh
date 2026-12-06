@@ -1,9 +1,5 @@
-# Switch Starship to its dark palette while the terminal is in dark mode.
-# Source after `starship init`. Works in bash and zsh.
-#
 # The terminal reports its mode on request (CSI ? 996 n answers CSI ? 997 ; 1 n
-# for dark, ; 2 n for light). Asking the terminal, rather than the OS, also works
-# over SSH, where the remote host can't see the Mac's appearance setting.
+# for dark, ; 2 n for light).
 
 _prompt_mode_light="$HOME/.config/starship.toml"
 _prompt_mode_dark="${XDG_CACHE_HOME:-$HOME/.cache}/starship/dark.toml"
@@ -32,7 +28,6 @@ _prompt_mode_update() {
   case $reply in
     *'[?997;1') export STARSHIP_CONFIG="$_prompt_mode_dark" ;;
     *'[?997;2') export STARSHIP_CONFIG="$_prompt_mode_light" ;;
-    # No answer: this terminal can't report its mode, so stop asking.
     *) _prompt_mode_supported=0 ;;
   esac
 }

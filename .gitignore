@@ -1,11 +1,8 @@
-# Local caches and generated files
 .DS_Store
 .ruff_cache/
 
-# Machine-local overrides
 ghostty/local.ghostty
 
-# Local themes; keep the custom themes used by these configs
 ghostty/themes/*
 !ghostty/themes/Alabaster-Dark
 !ghostty/themes/Alabaster-Light
@@ -14,7 +11,6 @@ zed/themes/*
 !zed/themes/cyberdream-light.json
 !zed/themes/cyberdream-muted.json
 
-# Written by `update` and vim.pack on each machine, so not shared.
 editor-tools/node_modules/
 editor-tools/pnpm-lock.yaml
 nvim/nvim-pack-lock.json

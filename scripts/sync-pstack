@@ -1,12 +1,4 @@
 #!/bin/bash
-# Keeps every harness on the latest upstream pstack (cursor/plugins main):
-#   ~/.agents/skills  Pi, Codex and Grok read skills here. Grok's own pstack plugin stays disabled in ~/.grok/config.toml.
-#   ~/.cursor/skills  Cursor syncs this to cloud agents. Every skill is synced, heavy ones included (Matt, 18 Nov 2026:
-#                     "yes, lift the heavy skills ban"), except setup-pstack, which writes -fast model slugs.
-#   ~/.agents/pstack  README, guide and agent files that ~/.agents/pstack/HARNESS.md points pi and Codex at.
-#   Claude Code       the pstack@cursor-plugins plugin, installed from this checkout.
-# Runs on macOS (BSD sed, /opt/homebrew) and Fedora (GNU sed, linuxbrew).
-# --dry-run [DIR]  sync into DIR (default: a new temp dir) instead of the live skill dirs; no git pull, no claude calls.
 set -euo pipefail
 for d in "$HOME/.local/bin" /home/linuxbrew/.linuxbrew/bin /opt/homebrew/bin; do
   [ -d "$d" ] && PATH="$d:$PATH"
@@ -21,15 +13,13 @@ esac
 ROOT="${DRY:-$HOME}"
 C="$HOME/.cache/checkouts/github.com/cursor/plugins"
 SRC="$C/pstack/skills"
-EXCL="setup-pstack"
-# Upstream ships every skill with disable-model-invocation: true. These few are cheap enough that
-# agents may pick them on their own when relevant; the rest still need a slash command.
-AUTO="tdd unslop benchmark-checklist principle-model-the-domain principle-boundary-discipline principle-fix-root-causes principle-prove-it-works principle-test-behavior-not-implementation principle-sequence-verifiable-units principle-attack-the-premise principle-minimize-reader-load"
+CURSOR_SKIP="setup-pstack"
+MODEL_INVOCABLE="tdd unslop benchmark-checklist principle-model-the-domain principle-boundary-discipline principle-fix-root-causes principle-prove-it-works principle-test-behavior-not-implementation principle-sequence-verifiable-units principle-attack-the-premise principle-minimize-reader-load"
 
 CLAUDE_SKILLS="$C/harness/pstack/claude-code/skills"
 
-# Codex ignores disable-model-invocation and lists every skill it finds in each session's prompt
-# (47 manual-only pstack skills cost about 3.2k tokens). agents/openai.yaml is Codex's own switch.
+# Codex ignores disable-model-invocation and lists every skill it finds in each session's prompt.
+# agents/openai.yaml is Codex's own switch.
 codex_manual_only() {
   for s in "$SRC"/*/; do
     d="$1/$(basename "$s")"
@@ -46,7 +36,7 @@ sed_inplace() {
 }
 
 allow_model_invocation() {
-  for n in $AUTO; do
+  for n in $MODEL_INVOCABLE; do
     f="$1/$n/SKILL.md"
     sed_inplace '2,/^---$/ s/^disable-model-invocation: true$/disable-model-invocation: false/' "$f"
     if grep -q '^disable-model-invocation: true$' "$f"; then echo "sync-pstack: flag left on in $f" >&2; exit 1; fi
@@ -54,9 +44,7 @@ allow_model_invocation() {
 }
 
 if [ -z "$DRY" ]; then
-  # Claude Code reads the plugin straight from this checkout, so the flag edits live in it.
-  # Undo them before pulling so upstream changes to those files apply cleanly.
-  for n in $AUTO; do git -C "$C" checkout -- "harness/pstack/claude-code/skills/$n/SKILL.md"; done
+  for n in $MODEL_INVOCABLE; do git -C "$C" checkout -- "harness/pstack/claude-code/skills/$n/SKILL.md"; done
   git -C "$C" pull --ff-only --quiet
 else
   echo "sync-pstack: dry run into $DRY (checkout left as is, no git pull)"
@@ -68,13 +56,13 @@ for DEST in "$ROOT/.cursor/skills" "$ROOT/.agents/skills"; do
   mkdir -p "$DEST"
   for s in "$SRC"/*/; do
     n=$(basename "$s")
-    if [ "$DEST" = "$ROOT/.cursor/skills" ]; then case " $EXCL " in *" $n "*) continue;; esac; fi
+    if [ "$DEST" = "$ROOT/.cursor/skills" ]; then case " $CURSOR_SKIP " in *" $n "*) continue;; esac; fi
     [ -L "$DEST/$n" ] && rm "$DEST/$n"
     rsync -a --delete "$s" "$DEST/$n/"
   done
   if [ "$DEST" = "$ROOT/.cursor/skills" ]; then
-    for n in $EXCL; do rm -rf "${DEST:?}/$n"; done
-    note="Not synced: $EXCL."
+    for n in $CURSOR_SKIP; do rm -rf "${DEST:?}/$n"; done
+    note="Not synced: $CURSOR_SKIP."
   else
     allow_model_invocation "$DEST"
     codex_manual_only "$DEST"
@@ -92,7 +80,7 @@ done
 
 if [ -n "$DRY" ]; then
   mkdir -p "$DRY/claude-code-skills"
-  for n in $AUTO; do rsync -a "$CLAUDE_SKILLS/$n/" "$DRY/claude-code-skills/$n/"; done
+  for n in $MODEL_INVOCABLE; do rsync -a "$CLAUDE_SKILLS/$n/" "$DRY/claude-code-skills/$n/"; done
   allow_model_invocation "$DRY/claude-code-skills"
   echo "sync-pstack: would run: claude plugin marketplace update cursor-plugins; claude plugin update pstack@cursor-plugins"
   echo "sync-pstack: dry run done: pstack $v ($sha) in $DRY"

@@ -21,7 +21,6 @@ rex.action{
   end,
 }
 
--- pi-rex-subagents is a separate checkout; skip its binding on machines without it.
 local subagents = os.getenv("HOME") .. "/Code/pi-rex-subagents/rex/next_waiting.lua"
 local found = io.open(subagents)
 if found then

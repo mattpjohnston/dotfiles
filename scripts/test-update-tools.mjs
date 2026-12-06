@@ -75,7 +75,7 @@ test("editor updates advance tools but keep the Astro SDK within its declared ra
 });
 
 test("Pi only updates extensions; pnpm owns the Pi package", () => {
-  const stage = script.split("step 'Pi extensions (Pi itself is a pnpm global above)'\n")[1]?.split("\nstep ")[0];
+  const stage = script.split("step 'Pi extensions'\n")[1]?.split("\nstep ")[0];
   assert.ok(stage, "Pi update stage must exist");
   const output = run(`pi() { printf '%s\\n' "$*"; }\n${stage}`);
   assert.equal(output, "update --extensions\n");

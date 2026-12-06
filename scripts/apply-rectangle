@@ -1,5 +1,4 @@
 #!/bin/sh
-# Apply Rectangle preferences and shortcuts from rectangle/RectangleConfig.json (macOS only).
 set -eu
 
 if [ "$(uname -s)" != "Darwin" ]; then

@@ -1,5 +1,4 @@
 {
-  // Appearance
   "theme": {
     "mode": "system",
     "light": "Cyberdream light",
@@ -20,7 +19,6 @@
   "agent_ui_font_size": 16,
   "agent_buffer_font_size": 18,
 
-  // Windows and panels
   "default_open_behavior": "new_window",
   "cli_default_open_behavior": "new_window",
   "project_panel": {
@@ -31,7 +29,6 @@
     "flexible": false
   },
 
-  // Editing and navigation
   "vim_mode": true,
   "vim": {
     "use_smartcase_find": true,
@@ -45,7 +42,6 @@
   },
   "show_edit_predictions": false,
 
-  // Diagnostics and Git
   "diagnostics": {
     "inline": { "enabled": true }
   },
@@ -53,7 +49,6 @@
     "inline_blame": { "enabled": false }
   },
 
-  // Extensions
   "auto_install_extensions": {
     "alabaster": true,
     "astro": true,
@@ -69,9 +64,7 @@
     "zedokai": true
   },
 
-  // Language tooling
   "languages": {
-    // Web
     "JavaScript": {
       "language_servers": [
         "typescript-ls",
@@ -137,7 +130,6 @@
       "format_on_save": "on"
     },
 
-    // Data and documents
     "JSON": {
       "prettier": { "allowed": false },
       "formatter": [{"language_server": {"name": "oxfmt"}}],
@@ -165,7 +157,6 @@
       "format_on_save": "on"
     },
 
-    // Python
     "Python": {
       "language_servers": ["ty", "ruff"],
       "code_actions_on_format": {
@@ -177,13 +168,11 @@
       "inlay_hints": { "enabled": true }
     },
 
-    // Compiled languages
     "Rust": { "inlay_hints": {"enabled": true} },
     "C": { "inlay_hints": {"enabled": true} },
     "C++": { "inlay_hints": {"enabled": true} }
   },
 
-  // Coding agents
   "agent_servers": {
     "codex-acp": {
       "type": "registry",
