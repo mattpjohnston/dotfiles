@@ -28,6 +28,17 @@ AUTO="tdd unslop benchmark-checklist principle-model-the-domain principle-bounda
 
 CLAUDE_SKILLS="$C/harness/pstack/claude-code/skills"
 
+# Codex ignores disable-model-invocation and lists every skill it finds in each session's prompt
+# (47 manual-only pstack skills cost about 3.2k tokens). agents/openai.yaml is Codex's own switch.
+codex_manual_only() {
+  for s in "$SRC"/*/; do
+    d="$1/$(basename "$s")"
+    grep -q '^disable-model-invocation: true$' "$d/SKILL.md" || continue
+    mkdir -p "$d/agents"
+    printf 'policy:\n  allow_implicit_invocation: false\n' > "$d/agents/openai.yaml"
+  done
+}
+
 # In-place sed that works with both GNU and BSD sed: give -i an attached suffix, then drop the copy.
 sed_inplace() {
   sed -i.sync-pstack-tmp -e "$1" "$2"
@@ -66,6 +77,7 @@ for DEST in "$ROOT/.cursor/skills" "$ROOT/.agents/skills"; do
     note="Not synced: $EXCL."
   else
     allow_model_invocation "$DEST"
+    codex_manual_only "$DEST"
     note="All skills synced."
   fi
   printf 'pstack %s, commit %s, synced %s. %s\n' "$v" "$sha" "$(date -u +%FT%TZ)" "$note" > "$DEST/PSTACK.md"
