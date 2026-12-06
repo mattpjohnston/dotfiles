@@ -21,6 +21,12 @@ rex.action{
   end,
 }
 
-dofile("/Users/matt/Code/pi-rex-subagents/rex/next_waiting.lua")
-rex.bind("ctrl+shift+n", "subagents_next_waiting")
+-- pi-rex-subagents is a separate checkout; skip its binding on machines without it.
+local subagents = os.getenv("HOME") .. "/Code/pi-rex-subagents/rex/next_waiting.lua"
+local found = io.open(subagents)
+if found then
+  found:close()
+  dofile(subagents)
+  rex.bind("ctrl+shift+n", "subagents_next_waiting")
+end
 
