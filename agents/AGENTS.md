@@ -45,7 +45,7 @@ Follow existing repository versions and scripts; do not upgrade tools during unr
 - **JS/TS & web:** pnpm, strict TypeScript, type-aware oxlint, oxfmt, Vitest, Playwright; TanStack Start (React or Solid) on Cloudflare Workers (Hono only for a separate API need).
 - **Python:** uv, ruff, ty, pytest.
 
-Domain-specific implementation guidance lives in `~/.agents/skills/` (`frontend-craft`, `ts-backend-craft`, `python-craft`, `sql-craft`, `service-craft`, `ml-craft`). Load only the relevant skill when working in that domain, and check official docs for current platform APIs.
+Domain-specific implementation guidance lives in `~/.agents/skills/` (`frontend-craft`, `ts-backend-craft`, `python-craft`, `rust-craft`, `go-craft`, `sql-craft`, `service-craft`, `ml-craft`, plus manual `c-cpp-craft`). Load only the relevant skill when working in that domain, and check official docs for current platform APIs.
 
 ## Conditional references
 
