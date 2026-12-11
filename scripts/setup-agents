@@ -1,0 +1,55 @@
+#!/bin/sh
+set -eu
+
+repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+agents_src="$repo/agents"
+agents_dst="$HOME/.agents"
+pi_dst="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+
+link_path() {
+  src=$1
+  dst=$2
+  mkdir -p "$(dirname "$dst")"
+  if [ -L "$dst" ]; then
+    current=$(readlink "$dst")
+    if [ "$current" = "$src" ]; then
+      return 0
+    fi
+    ln -sfn "$src" "$dst"
+    printf 'relink %s -> %s\n' "$dst" "$src"
+    return 0
+  fi
+  if [ -e "$dst" ]; then
+    printf 'skip %s (exists and is not a symlink; move aside to link)\n' "$dst" >&2
+    return 0
+  fi
+  ln -s "$src" "$dst"
+  printf 'link %s -> %s\n' "$dst" "$src"
+}
+
+link_path "$agents_src/AGENTS.md" "$agents_dst/AGENTS.md"
+link_path "$agents_src/runtime/pi.md" "$agents_dst/runtime/pi.md"
+
+for client_doc in \
+  "$HOME/.claude/CLAUDE.md" \
+  "$HOME/.codex/AGENTS.md" \
+  "$pi_dst/AGENTS.md" \
+  "$HOME/.config/opencode/AGENTS.md" \
+  "$HOME/.gemini/GEMINI.md" \
+  "$HOME/.copilot/copilot-instructions.md"; do
+  link_path "$agents_dst/AGENTS.md" "$client_doc"
+done
+
+for skill_dir in "$agents_src"/skills/*; do
+  [ -d "$skill_dir" ] || continue
+  skill_name=$(basename "$skill_dir")
+  link_path "$skill_dir" "$agents_dst/skills/$skill_name"
+done
+
+mkdir -p "$pi_dst"
+for tpl in settings.json models.json; do
+  if [ ! -e "$pi_dst/$tpl" ]; then
+    cp "$repo/pi/templates/$tpl" "$pi_dst/$tpl"
+    printf 'copy %s -> %s\n' "$repo/pi/templates/$tpl" "$pi_dst/$tpl"
+  fi
+done

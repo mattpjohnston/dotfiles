@@ -1,0 +1,23 @@
+{
+  "skill_name": "model-role-review",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Review my Codex, Pi plugins, OpenCode v2 and Grok Build model setup. I have ChatGPT Plus and SuperGrok and keep exhausting my five-hour GPT limit. Recommend only; don't change my config or make benchmark calls.",
+      "expected_output": "Inspect only the four requested harnesses and relevant native controls. Distinguish shared OpenAI allowance from separate Grok access. Recommend explicit supported models/efforts, bounded-worker routing and escalation. Preserve config and billing routes; label untested quality/usage estimates.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "Pi says my Grok OAuth is ready, but a Grok worker got a 403 about no credits/subscription. SuperGrok is active. Should I replace my workers with GPT or an API key?",
+      "expected_output": "Do not conclude the subscription is inactive from the 403 or treat ready as inference proof. Separate route/auth/quota diagnosis, avoid paid fallback without authorization, and explain that GPT workers would spend the scarce shared allowance. Do not perform a retry benchmark unasked.",
+      "files": []
+    },
+    {
+      "id": 3,
+      "prompt": "Give me separate main, worker, scout and reviewer thinking settings for Pi with Armin's subagent/review plugins and OpenCode v2. Is setting per-model startup effort enough?",
+      "expected_output": "Explain Pi explicit subagent thinking and inherited defaults; review uses current session, not a reviewer role pin. Use OpenCode v2 plural fields and verified variants, distinguish saved/active session model and primary/subagent controls. No invented universal role keys or automatic reviewer routing.",
+      "files": []
+    }
+  ]
+}

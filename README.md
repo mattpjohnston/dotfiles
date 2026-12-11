@@ -28,6 +28,12 @@ ln -s ~/repos/dotfiles/rex/init.lua ~/.config/rex/init.lua
 ./scripts/apply-rectangle
 ```
 
+Link shared agent instructions, owned skills, and starter Pi settings (only copies `settings.json` and `models.json` when missing):
+
+```sh
+./scripts/setup-agents
+```
+
 To make the prompt colours follow the terminal's light or dark mode, add this line to `~/.zshrc` or `~/.bashrc`, after the `starship init` line:
 
 ```sh
@@ -43,7 +49,7 @@ brew bundle --file="$HOME/.Brewfile" --no-upgrade
 ./scripts/setup-editor-tools
 ```
 
-Each tool has one installer. Homebrew installs pnpm, uv and rustup. pnpm installs Node LTS, TypeScript 7 and Pi. uv installs Python, Ruff and ty. rustup installs the Rust toolchain. Don't install a second copy through another manager.
+Each tool has one installer. Homebrew installs pnpm, uv and rustup. pnpm installs Node LTS, TypeScript 7, Pi, `agent-browser` and `agent-desktop`. uv installs Python, Ruff and ty. rustup installs the Rust toolchain. Don't install a second copy through another manager.
 
 Add these directories to `PATH`:
 
