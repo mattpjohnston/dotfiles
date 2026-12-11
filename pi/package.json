@@ -1,0 +1,34 @@
+{
+  "name": "@matt/pi-harness",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Matt's personal Pi harness extensions, curated skills, and prompts",
+  "pi": {
+    "extensions": [
+      "./extensions/calm-footer.ts",
+      "./extensions/goal.ts",
+      "./extensions/uv.ts",
+      "./extensions/trust-github-repos.ts",
+      "./extensions/no-sleep.ts",
+      "./extensions/notify.ts",
+      "./extensions/btw.ts",
+      "./extensions/review.ts",
+      "./extensions/session-breakdown.ts",
+      "./extensions/files.ts",
+      "./extensions/answer.ts",
+      "./extensions/split-fork.ts",
+      "./extensions/continue.ts"
+    ],
+    "skills": [
+      "./skills/commit",
+      "./skills/github",
+      "./skills/uv",
+      "./skills/librarian",
+      "./skills/summarize",
+      "./skills/update-changelog"
+    ],
+    "prompts": [
+      "./prompts/discuss.md"
+    ]
+  }
+}

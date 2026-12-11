@@ -1,0 +1,26 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "openai": {
+      "modelOverrides": {
+        "gpt-6.2-sol": {
+          "contextWindow": 500000
+        }
+      }
+    },
+    "xai": {
+      "modelOverrides": {
+        "grok-4.7": {
+          "contextWindow": 256000
+        }
+      }
+    },
+    "openrouter": {
+      "modelOverrides": {
+        "google/gemini-4-carbon": {
+          "maxTokens": 65536
+        }
+      }
+    }
+  }
+}
