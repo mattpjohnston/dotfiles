@@ -8,7 +8,7 @@ brew bundle upgrade --file="$repo/Brewfile"
 brew upgrade --greedy-auto-updates
 step 'pnpm Node LTS and global applications'
 pnpm runtime set node lts -g
-# pnpm 12.23+ tracks global runtimes as dependencies, so exclude them explicitly.
+# pnpm tracks global runtimes as dependencies, so exclude them explicitly.
 pnpm_globals=$(pnpm list -g --json | jq -r '.[].dependencies // {} | keys[] | select(. != "node" and . != "deno" and . != "bun" and . != "pnpm")')
 if [ -n "$pnpm_globals" ]; then
   printf '%s\n' "$pnpm_globals" | xargs pnpm update -g --latest
@@ -28,3 +28,13 @@ step 'pstack skills'
 "$repo/scripts/sync-pstack"
 step 'skills.sh agent skills'
 pnpm dlx skills@latest update -g -y
+manual_only_skills='agents-sdk basin cloudflare-app-bootstrap cloudflare-email-service cloudflare-one cloudflare-one-migrations durable-objects gateway-workers k2 modern-web-guidance nextjs-on-cloudflare sandbox-migrate-to-next sandbox-next sandbox-stable turnstile-spin web-perf workers-development workers-profiling'
+for s in $manual_only_skills; do
+  skill_file="$HOME/.agents/skills/$s/SKILL.md"
+  [ -f "$skill_file" ] || continue
+  if ! grep -q '^disable-model-invocation: true$' "$skill_file"; then
+    awk 'BEGIN{c=0} /^---$/{c++; if(c==2){print "disable-model-invocation: true"}} {print}' "$skill_file" >"$skill_file.tmp" && mv "$skill_file.tmp" "$skill_file"
+  fi
+  mkdir -p "$HOME/.agents/skills/$s/agents"
+  printf 'policy:\n  allow_implicit_invocation: false\n' >"$HOME/.agents/skills/$s/agents/openai.yaml"
+done

@@ -15,6 +15,7 @@ C="$HOME/.cache/checkouts/github.com/cursor/plugins"
 SRC="$C/pstack/skills"
 CURSOR_SKIP="setup-pstack"
 MODEL_INVOCABLE="tdd unslop benchmark-checklist"
+MANUAL_ONLY="setup-pstack"
 
 CLAUDE_MARKETPLACE="$ROOT/.agents/claude-marketplace"
 
@@ -43,6 +44,16 @@ allow_model_invocation() {
   done
 }
 
+enforce_manual_only() {
+  for n in $MANUAL_ONLY; do
+    f="$1/$n/SKILL.md"
+    [ -f "$f" ] || continue
+    if ! grep -q '^disable-model-invocation: true$' "$f"; then
+      awk 'BEGIN{c=0} /^---$/{c++; if(c==2){print "disable-model-invocation: true"}} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+    fi
+  done
+}
+
 if [ -z "$DRY" ]; then
   git -C "$C" pull --ff-only --quiet
 else
@@ -64,6 +75,7 @@ for DEST in "$ROOT/.cursor/skills" "$ROOT/.agents/skills"; do
     note="Not synced: $CURSOR_SKIP."
   else
     allow_model_invocation "$DEST"
+    enforce_manual_only "$DEST"
     codex_manual_only "$DEST"
     note="All skills synced."
   fi

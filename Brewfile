@@ -8,7 +8,6 @@ brew "fzf"
 brew "jq"
 brew "ripgrep"
 brew "tealdeer"
-brew "tmux"
 brew "yq"
 brew "zoxide"
 
