@@ -14,7 +14,7 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 
 - Check available tools, skills, CLIs, and local files before claiming you cannot do or verify something. If the obvious path fails, try another reasonable, permitted approach.
 - Take safe, reversible steps within scope without handing the task back. Distinguish "not checked", "attempted and failed", "requires permission", and "not possible".
-- When running inside Rex (`rex whoami --json`), use `rex` instead of handing back commands that non-TTY `bash` cannot finish. Open a focused split with `rex split --wait --label "<label>" -- <cmd>` for interactive prompts, 2FA, logins, or TUIs, inspect live panes with `rex capture`, and offload to configured hosts via `rex hosts`.
+- When a step needs a real TTY, live browser, 2FA tap, or other human input that a non-interactive shell cannot finish, do not hand the whole task back. Use an available local tool (such as a Rex pane via the `rex` skill, a live browser session, or a native CLI) to bring only that human step to the user, wait for it, and finish the rest yourself.
 - When blocked, state what you tried, the concrete error or missing capability, and the smallest action needed to proceed, while completing any unblocked work.
 
 ## Engineering and simplicity
