@@ -13,19 +13,20 @@ Apply to the change at hand; repo instructions win.
 - Toolchain: pnpm, strict TypeScript, type-aware oxlint, oxfmt, Vitest, Playwright. Follow existing repo scripts and versions; use `cf` CLI or `wrangler` per project setup.
 - Do not introduce Lambda, CDK, NestJS, Express, Axios, or AWS SDK conventions unless the project uses them.
 
-## Workers runtime & boundary gotchas
+## Type boundaries and Workers runtime traps
 
 - Generate binding types via `wrangler types` (or the repo's codegen script); never maintain a parallel hand-written `Env` interface.
+- Parse untrusted input (JSON, env, params, queue messages, webhooks) once at the boundary into narrow domain types using the repo's existing validation library. Model state with discriminated unions and `never` exhaustiveness checks, brand easily confused IDs where risk warrants it, and avoid `any`, double casts through `unknown`, and non-null assertions.
 - Keep request, user, and transaction state request-local. Module globals are shared across requests inside an isolate and do not coordinate across isolates.
-- Await, return, or attach async work to a supported lifetime. Use `ctx.waitUntil` only for bounded best-effort tasks; put durable/retryable work in Queues with idempotent consumers and terminal failure handling.
-- Stream large bodies; bound buffering and never consume a `Request`/`Response` body twice.
-- Parse untrusted input (JSON, env, params, queue messages, webhooks) once at the boundary into domain types using the repo's existing validation library. Use exhaustive discriminated unions rather than broad defaults; avoid `any`, double casts through `unknown`, and non-null assertions.
+- Await, return, or attach every Promise to a supported lifetime (let type-aware `no-floating-promises` catch dropped work). Use `ctx.waitUntil` only for bounded best-effort tasks; put durable or retryable work in Queues with idempotent consumers and terminal failure handling.
+- Consume or explicitly cancel (`await res.body?.cancel()`) every outbound `fetch` response body so Workers isolates do not leak sockets. Stream large bodies, bound buffering, and never consume a `Request` or `Response` body twice.
+- Keep Hono handlers inline near routes with `app.route()` modules rather than indirection-heavy controller layers, and centralize safe boundary error mapping in `app.onError()`.
 
-## Reliability & security
+## Reliability and security
 
-- Give outbound fetches explicit deadlines/cancellation (covering body reads) and handle non-2xx statuses explicitly.
-- Do not retry inside interactive requests; verify SDK/platform retry defaults so one layer owns retries.
-- Authorize every protected endpoint against the specific object; verify webhook signatures against the raw body; enforce write idempotency with storage constraints/keys so partial failures never lose credit or leave half-written state.
+- Give outbound fetches explicit deadlines and cancellation (covering body reads), validate user-supplied outbound URLs against SSRF, and handle non-2xx statuses explicitly.
+- Do not retry inside interactive requests; verify SDK and platform retry defaults so one layer owns retries.
+- Authorize every protected endpoint against the specific object; verify webhook signatures against the raw body; use Web Crypto (`crypto.getRandomValues`, `crypto.subtle.timingSafeEqual`) for tokens and secret comparisons; enforce write idempotency with storage constraints or keys so partial failures never lose credit or leave half-written state.
 - Return safe, typed errors at the HTTP boundary (preserving internal cause in structured JSON logs); never expose secrets, raw credentials, or sensitive payloads in client env, responses, or logs.
 
 ## Verification
@@ -37,4 +38,4 @@ Apply to the change at hand; repo instructions win.
 ## Related
 
 - [Workers best practices](https://developers.cloudflare.com/workers/best-practices/workers-best-practices/) · [Hono best practices](https://hono.dev/docs/guides/best-practices)
-- Pair with `workers-best-practices`, `sql-craft`, or `service-craft` when relevant; core rules are self-contained here.
+- Grounded in *Effective TypeScript*, *Parse, Don't Validate*, and Cloudflare Workers/Hono docs. Pair with `workers-best-practices`, `sql-craft`, or `service-craft` when relevant; core rules are self-contained here.
