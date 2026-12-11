@@ -116,8 +116,8 @@ fi
 
 OX_BIN="$DOTFILES/editor-tools/node_modules/.bin"
 if [ -x "$OX_BIN/oxlint" ] && [ -x "$OX_BIN/oxfmt" ]; then
-  if "$OX_BIN/oxlint" --deny-warnings "$DOTFILES/pi/extensions/calm-footer.ts" "$DOTFILES/pi/extensions/goal.ts" \
-     && "$OX_BIN/oxfmt" --check "$DOTFILES/pi/extensions/calm-footer.ts" "$DOTFILES/pi/extensions/goal.ts" >/dev/null; then
+  if "$OX_BIN/oxlint" --deny-warnings "$DOTFILES/pi/extensions/calm-footer.ts" "$DOTFILES/pi/extensions/goal.ts" >/dev/null \
+     && "$OX_BIN/oxfmt" -c "$DOTFILES/editor-tools/oxfmt.json" --check "$DOTFILES/pi/extensions/calm-footer.ts" "$DOTFILES/pi/extensions/goal.ts" >/dev/null; then
     echo "oxlint + oxfmt (dotfiles/pi): PASS"
   else
     warn "oxlint or oxfmt failed on dotfiles/pi extensions"

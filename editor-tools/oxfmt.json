@@ -1,3 +1,4 @@
 {
-  "astro": true
+  "astro": true,
+  "printWidth": 100
 }
