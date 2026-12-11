@@ -17,6 +17,7 @@
     "reasoningDrops": true,
     "compactionCosts": true
   },
+  "cacheWarming": "idle",
   "modelThinkingLevels": {
     "openai/gpt-6.2-sol": "medium",
     "anthropic/claude-opus-5-5": "medium",
@@ -30,6 +31,7 @@
   },
   "compaction": {
     "enabled": true,
+    "keepRecentTokens": 20000,
     "modelOverrides": {
       "openai/gpt-6.2-sol": {
         "reserveTokens": 50000

@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Desktop automation (`agent-desktop`)
 
-Use `agent-desktop` only for native desktop apps without a CLI, API, or browser interface. For Chrome or web content, use `playwright-browser` (`playwright-cli`) instead.
+Use `agent-desktop` only for native desktop apps without a CLI, API, or browser interface. For Chrome or web content, use `agent-browser` instead.
 
 ## Built-in guides
 
