@@ -14,7 +14,7 @@ ROOT="${DRY:-$HOME}"
 C="$HOME/.cache/checkouts/github.com/cursor/plugins"
 SRC="$C/pstack/skills"
 CURSOR_SKIP="setup-pstack"
-MODEL_INVOCABLE="tdd unslop benchmark-checklist principle-model-the-domain principle-boundary-discipline principle-fix-root-causes principle-prove-it-works principle-test-behavior-not-implementation principle-sequence-verifiable-units principle-attack-the-premise principle-minimize-reader-load"
+MODEL_INVOCABLE="tdd unslop benchmark-checklist"
 
 CLAUDE_MARKETPLACE="$ROOT/.agents/claude-marketplace"
 
