@@ -12,13 +12,11 @@ Read for Pi-specific delegation, continuation, compaction, images, and web or br
 
 ## Continuation and delegation
 
-- The `/goal` command in `~/repos/dotfiles/pi/extensions/goal.ts` registers zero tools and injects goal context only while a goal is active. It supports optional `--check "<cmd>"` shell gates, evaluates completion with an independent model, pauses on stalls or usage limits, and defers while `pi-rex-subagents` has active background runs. Reopening restores state on the current branch without relaunching a dead process.
-- Rex subagents (`pi-rex-subagents`) spawn fresh Pi processes in unfocused Rex tabs at flat depth 1. Pass `provider`, `model`, and `thinking` explicitly when selecting a route from `~/.agents/routing.md`. Use `worktree: true` for parallel writers in the same repository, and `access: "inspect"` or `"read"` for non-editing work.
-- `read` restricts tools to `read`, `grep`, `find`, and `ls` with `--no-mcp` while keeping custom extension providers. `inspect` excludes `edit` and `write` while keeping `bash` and MCP. Neither mode is an OS security boundary.
-- `/reload`, `/resume`, and startup reattach live background child watches. A parent crash does not restart or cancel live children; check liveness with `subagent_control list` or the `rex` skill before retrying.
-- Cancellation stops owned live children except taken-over tabs, and Pi terminates tracked shell groups. Detached processes and remote jobs need separate checks.
+- The `/goal` command in `~/repos/dotfiles/pi/extensions/goal.ts` registers zero tools and injects goal context only while a goal is active. It supports optional `--check "<cmd>"` shell gates, evaluates completion with an independent model, pauses on stalls or usage limits, and defers while `rex-agents` has active workers for this Rex pane. Reopening restores state on the current branch without relaunching a dead process.
+- Cross-harness delegation uses the `rex-agents` CLI (`rex-agents run <claude|codex|pi|agy>`) via the `rex-agents` skill, spawning real interactive sessions in minimized Rex drawers by default (with `--layout split|tab`, `--persistent` + `send`, `--worktree`, `--bg`, `--host`, and `--access read|inspect|write`). Pass `--model` and `--effort` explicitly when selecting a route from `~/.agents/routing.md`.
+- `read` and `inspect` restrict worker tool access (`inspect` keeps shell access, `read` limits to read-only inspection); neither mode is an OS security boundary.
+- Check live workers with `rex-agents list` or `rex-agents inspect <worker>` before retrying after a crash or reload. Use `rex-agents cancel <worker>` or `rex-agents close <worker>` to clean up; taken-over panes remain under manual control.
 - No external crash-restarting supervisor, protected-checker boundary, or automatic subscription failover exists on this machine. On a terminal limit or dead process, save and reconcile the handoff and require an authorized resume.
-- User subagent preferences (`maxConcurrent`, `placement`, `keepOpen`, `keepRunsForDays`) live in optional `~/.pi/agent/subagents/config.json`.
 
 ## Pi images
 

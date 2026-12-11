@@ -1,6 +1,6 @@
 # Pi with installed plugins
 
-Plugin behavior is not Pi core behavior. This machine uses Rex subagents (`pi-rex-subagents`), not the older serial tmux subagent example. Current runtime notes live in `~/.agents/runtime/pi.md`; role intent lives in `~/.agents/routing.md`.
+Plugin behavior is not Pi core behavior. This machine delegates via the `rex-agents` CLI (`claude`, `codex`, `pi`, `agy` workers in Rex), not the older serial tmux subagent example. Current runtime notes live in `~/.agents/runtime/pi.md`; role intent lives in `~/.agents/routing.md`.
 
 ## Inspect
 
@@ -16,7 +16,7 @@ Plugin behavior is not Pi core behavior. This machine uses Rex subagents (`pi-re
 - **Compaction and context caps:** `compaction.modelOverrides` sets per-model `reserveTokens` and `keepRecentTokens`; `models.json` `modelOverrides` can adjust `contextWindow` and `maxTokens`. Subscription setups match each native client's auto-compaction threshold rather than API pricing cliffs.
 - **Prefix stability and caching:** `cacheWarming` (`"idle"` default), `notices.cacheMisses`, `notices.reasoningDrops`, and `notices.compactionCosts` surface prefix-mismatch reasoning drops (GPT-6.2 and Claude 5) and cache re-bills.
 - **Tool exposure:** Built-in `codemode` (`defaultTools: ["+codemode"]`) and `mcp.json` default `codemode` exposure keep MCP schemas out of direct declarations. Package object filters (`"extensions": []`) can disable rarely used tool packages without uninstalling them.
-- **Subagents (`pi-rex-subagents`):** Launches fresh Pi processes in Rex tabs. Pass `provider`, `model`, and `thinking` explicitly; omitted values inherit rather than looking up `modelThinkingLevels`. Rex admission serializes overlapping checkout writers; `read` restricts advertised tools and `inspect` retains shell access (neither is an OS sandbox).
+- **Delegation (`rex-agents` CLI):** Spawns `claude`, `codex`, `pi`, or `agy` workers inside Rex drawers, splits, or tabs via `rex-agents run`. Pass `--model` and `--effort` explicitly; `read` restricts tools and `inspect` retains shell access (neither is an OS sandbox).
 - **Continuation (`goal.ts`):** Registers zero tools when idle, evaluates completion with an optional deterministic `--check` command and an independent evaluator model, and pauses on stalls, limits, or errors. Reload or reopen restores branch state without relaunching a dead process.
 - **Extra callers:** `btw`, `answer`, compaction, cache warming, and `pi-claude-agent-sdk` (Claude Code Agent SDK bridge) have distinct call patterns; inspect active settings before inventing separate helper selectors.
 

@@ -294,32 +294,31 @@ function classifyAssistantError(errorMessage: string): AssistantErrorKind {
   return "other";
 }
 
-function isActiveBackgroundRunForSession(raw: unknown, sessionId: string): boolean {
+function isActiveRexAgentWorkerForPane(raw: unknown, parentBlockId: string): boolean {
   if (!isRecord(raw)) return false;
   return (
-    raw.parentSessionId === sessionId &&
-    raw.background === true &&
-    (raw.status === "queued" || raw.status === "running")
+    raw.parentBlockId === parentBlockId &&
+    (raw.status === "starting" || raw.status === "working" || raw.status === "waiting")
   );
 }
 
-async function hasActiveBackgroundSubagents(sessionId: string): Promise<boolean> {
-  const agentDir = process.env.PI_CODING_AGENT_DIR
-    ? resolve(process.env.PI_CODING_AGENT_DIR)
-    : join(homedir(), ".pi", "agent");
-  const stateDir = process.env.PI_SUBAGENTS_STATE_DIR
-    ? resolve(process.env.PI_SUBAGENTS_STATE_DIR)
-    : join(agentDir, "subagents");
-  const runsDir = join(stateDir, "runs");
+async function hasActiveRexAgentWorkers(): Promise<boolean> {
+  const parentBlockId = process.env.REX_BLOCK?.trim();
+  if (!parentBlockId) return false;
+  const xdgState = process.env.XDG_STATE_HOME?.trim();
+  const stateDir = xdgState
+    ? join(resolve(xdgState), "rex-agents")
+    : join(homedir(), ".local", "state", "rex-agents");
+  const workersDir = join(stateDir, "workers");
   try {
-    const entries = await readdir(runsDir, { withFileTypes: true });
+    const entries = await readdir(workersDir, { withFileTypes: true });
     for (const ent of entries) {
       if (!ent.isDirectory()) continue;
       try {
         const parsed: unknown = JSON.parse(
-          await readFile(join(runsDir, ent.name, "run.json"), "utf8"),
+          await readFile(join(workersDir, ent.name, "worker.json"), "utf8"),
         );
-        if (isActiveBackgroundRunForSession(parsed, sessionId)) return true;
+        if (isActiveRexAgentWorkerForPane(parsed, parentBlockId)) return true;
       } catch {
         continue;
       }
@@ -743,8 +742,8 @@ export default function frontierGoalExtension(pi: ExtensionAPI) {
     }
     goal.transientRetries = 0;
 
-    if (await hasActiveBackgroundSubagents(ctx.sessionManager.getSessionId())) {
-      goal.lastReason = "Waiting for active background subagents before evaluating";
+    if (await hasActiveRexAgentWorkers()) {
+      goal.lastReason = "Waiting for active rex-agents workers before evaluating";
       persist("update");
       updateStatus(ctx);
       return;
