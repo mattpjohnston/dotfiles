@@ -41,6 +41,8 @@ cask "grok-build"
 cask "1password-cli"
 
 brew "awscli"
+cask "gcloud-cli"
+brew "opentofu"
 
 brew "ffmpeg"
 

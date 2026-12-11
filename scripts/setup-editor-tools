@@ -6,5 +6,6 @@ pnpm add -g npm typescript @earendil-works/pi-coding-agent agent-browser agent-d
 pnpm --dir "$repo/editor-tools" install
 uv tool install ruff
 uv tool install ty
+uv tool install google-colab-cli
 rustup default stable
 rustup component add rust-analyzer rust-src rustfmt clippy
