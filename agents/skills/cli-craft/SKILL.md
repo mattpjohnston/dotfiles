@@ -29,7 +29,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Test the built binary as a subprocess (not only internal functions), verifying exit codes, `stdout` vs `stderr` separation, `--json` parsing, piped non-TTY behavior, `NO_COLOR=1`, and temp-dir XDG isolation.
+- Test the built binary as a subprocess (rather than internal functions), verifying exit codes, `stdout` vs `stderr` separation, `--json` parsing, piped non-TTY behavior, `NO_COLOR=1`, and temp-dir XDG isolation.
 - Run the repo's relevant checks for the language and report exact commands and outcomes.
 
 ## Related

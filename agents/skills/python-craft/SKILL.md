@@ -32,7 +32,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Test with real local fixtures and storage (limit doubles to external boundaries), covering malformed input, timeouts, cancellation, duplicate work, and cleanup where relevant.
+- Test black-box under `tests/` (`tests/e2e/`, `tests/integration/`) through public entry points, CLI subprocesses, or real local fixtures and storage (limit doubles to external boundaries; no tests inside `src/` and no importing private `_` internals), covering malformed input, timeouts, cancellation, duplicate work, and cleanup where relevant. Put fast black-box tests for pure parsers, codecs, or state machines under `tests/` via public APIs.
 - Add a regression test for bug fixes when a practical local path exists; otherwise verify the closest observable behavior and disclose coverage gaps.
 - Run the configured repo checks (`uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`, `uv run pytest`, plus e2e for web journeys) as scoped to the change; report exact commands and any absent tools.
 

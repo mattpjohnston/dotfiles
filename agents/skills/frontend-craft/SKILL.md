@@ -32,7 +32,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Use Vitest and framework Testing Library for component behavior (assert accessible outcomes, not internals) and Playwright for changed user journeys (assert persisted writes survive reload, direct navigation works, and unauthorized calls fail) when a practical local path exists; otherwise verify the closest observable behavior and disclose gaps.
+- Default to black-box Playwright E2E tests (`test/e2e/`) for user journeys (assert persisted writes survive reload, direct navigation works, and unauthorized calls fail) when a practical local path exists; use black-box integration or component tests under `test/integration/` or `tests/` (asserting accessible outcomes, never internals, and avoiding colocated `src/**/*.test.*`) only for behavior E2E cannot cheaply isolate. Otherwise verify the closest observable behavior and disclose gaps.
 - For SSR changes, verify initial response, hydration, client navigation, console errors, and keyboard/a11y basics.
 - Run the repo's relevant checks (typecheck, lint, format, tests, e2e, build as scoped to the change) and report exact commands and outcomes.
 

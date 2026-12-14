@@ -33,7 +33,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Write unit tests for pure core logic and integration tests against real temp directories, local sockets, or CLI binaries (limit mocks to external network boundaries). Include property tests (`proptest`) only where invariants justify them (parsers, state machines, codecs).
+- Write black-box E2E and external integration tests in `tests/` (compiled as external crates against the public API) using real temp directories, local sockets, or built CLI binaries (limit doubles to external network boundaries); avoid white-box `#[cfg(test)]` unit tests in `src/`. Put fast table or `proptest` suites for pure parsers, state machines, and codecs in `tests/` against their public API where invariants justify them.
 - Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test` for the scope of the change; report exact commands and any skipped checks.
 
 ## Related

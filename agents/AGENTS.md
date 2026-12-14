@@ -34,8 +34,8 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 
 ## Verification
 
-- Test real behavior (real requests, real storage) rather than mocking what you can run.
-- For bug fixes and changed user flows, add a regression or end-to-end test when a practical local path exists; otherwise verify the closest observable behavior and disclose the coverage gap.
+- Test black-box E2E first (`test/e2e/` or the repo's E2E suite) as far as practical, against real requests, real storage, and real binaries. Use black-box integration or package-boundary tests (`test/integration/`, `tests/`, Go `package *_test`, Rust external `tests/`) for behavior E2E cannot cleanly isolate—including fast table or property tests for pure parsers, codecs, and state machines through their public API. Do not write white-box unit tests or mock internal collaborators.
+- Honor the repo's `lint:test-layout` (or `lint-test-layout`) check when present. For bug fixes and changed user flows, add a black-box regression or E2E test when a practical local path exists; otherwise verify the closest observable behavior and disclose the coverage gap.
 - Run the repo's relevant checks (typecheck, lint, format, tests, build) for the scope of the change and report the exact commands and outcomes. Never claim a check passed without running it; report missing or blocked checks explicitly.
 - Fix flaky tests instead of retrying past them. Do not weaken checks (`any`, `@ts-ignore`, lint disables, skipped tests) unless the line carries a reason and a date.
 - Measure before optimizing: state the baseline, change one thing, measure again.

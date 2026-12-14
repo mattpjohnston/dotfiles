@@ -29,6 +29,7 @@ link_path() {
 
 link_path "$agents_src/AGENTS.md" "$agents_dst/AGENTS.md"
 link_path "$agents_src/runtime/pi.md" "$agents_dst/runtime/pi.md"
+link_path "$repo/scripts/lint-test-layout" "$HOME/.local/bin/lint-test-layout"
 
 for client_doc in \
   "$HOME/.claude/CLAUDE.md" \

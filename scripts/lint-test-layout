@@ -1,0 +1,340 @@
+#!/usr/bin/env node
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+
+const SKIP_DIRS = new Set([
+  ".git",
+  ".next",
+  ".output",
+  ".turbo",
+  ".venv",
+  ".wrangler",
+  "__pycache__",
+  "build",
+  "dist",
+  "node_modules",
+  "target",
+  "vendor",
+  "venv",
+]);
+
+const FIXTURE_DIRS = new Set(["fixtures", "testdata"]);
+
+const HELP = `Usage: lint-test-layout [options] [path]
+
+Verify black-box test layout across JS/TS, Go, Rust, and Python projects.
+
+Rules:
+  - JS/TS:  no *.test.* / *.spec.* or __tests__/ inside src/
+  - Go:     *_test.go must declare an external package (<name>_test)
+  - Rust:   no #[cfg(test)] inside src/**/*.rs (use external tests/)
+  - Python: no test_*.py / *_test.py inside src/, and no private (_foo) imports in tests
+
+Options:
+  --json      Emit machine-readable JSON to stdout
+  -h, --help  Show this help text
+
+Exit codes:
+  0  No layout violations found
+  1  One or more layout violations found
+  2  Invalid arguments or target path
+`;
+
+function parseArgs(argv) {
+  let json = false;
+  const positional = [];
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--") {
+      positional.push(...argv.slice(i + 1));
+      break;
+    }
+    if (arg === "-h" || arg === "--help") {
+      process.stdout.write(HELP);
+      process.exit(0);
+    }
+    if (arg === "--json") {
+      json = true;
+      continue;
+    }
+    if (arg.startsWith("-")) {
+      process.stderr.write(`lint-test-layout: unknown option: ${arg}\nRun 'lint-test-layout --help' for usage.\n`);
+      process.exit(2);
+    }
+    positional.push(arg);
+  }
+
+  if (positional.length > 1) {
+    process.stderr.write("lint-test-layout: expected at most one path argument.\nRun 'lint-test-layout --help' for usage.\n");
+    process.exit(2);
+  }
+
+  const root = resolve(positional[0] ?? ".");
+  if (!existsSync(root) || !statSync(root).isDirectory()) {
+    process.stderr.write(`lint-test-layout: not a directory: ${positional[0] ?? "."}\n`);
+    process.exit(2);
+  }
+
+  return { json, root };
+}
+
+function listFiles(root) {
+  const gitCheck = spawnSync("git", ["-C", root, "rev-parse", "--is-inside-work-tree"], {
+    encoding: "utf8",
+  });
+  if (!gitCheck.error && gitCheck.status === 0 && gitCheck.stdout.trim() === "true") {
+    const ls = spawnSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (!ls.error && ls.status === 0) {
+      return ls.stdout
+        .split("\0")
+        .filter(Boolean)
+        .map((rel) => rel.replaceAll("\\", "/"))
+        .filter((rel) => {
+          const full = join(root, rel);
+          try {
+            return statSync(full).isFile();
+          } catch {
+            return false;
+          }
+        });
+    }
+  }
+
+  const files = [];
+  function walk(dir, prefix) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isDirectory()) {
+        if (SKIP_DIRS.has(entry.name)) continue;
+        walk(join(dir, entry.name), prefix ? `${prefix}/${entry.name}` : entry.name);
+      } else if (entry.isFile()) {
+        files.push(prefix ? `${prefix}/${entry.name}` : entry.name);
+      }
+    }
+  }
+  walk(root, "");
+  return files;
+}
+
+function hasFixtureDir(dirs) {
+  return dirs.some((seg) => FIXTURE_DIRS.has(seg));
+}
+
+function isUnderSrc(dirs) {
+  for (const seg of dirs) {
+    if (seg === "test" || seg === "tests" || seg === "e2e") return false;
+    if (seg === "src") return true;
+  }
+  return false;
+}
+
+function stripBlockCommentsPreservingNewlines(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "));
+}
+
+function checkJsTs(rel, dirs, name, violations) {
+  if (!isUnderSrc(dirs)) return;
+  if (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(name) || dirs.includes("__tests__")) {
+    violations.push({
+      file: rel,
+      rule: "js-ts-no-src-tests",
+      message: "Move JS/TS test out of src/ into test/e2e/, test/integration/, or tests/.",
+    });
+  }
+}
+
+function checkGo(rel, fullPath, violations) {
+  const source = readFileSync(fullPath, "utf8");
+  const withoutBlocks = stripBlockCommentsPreservingNewlines(source);
+  const lines = withoutBlocks.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const code = lines[i].replace(/\/\/.*$/, "").trim();
+    if (!code) continue;
+    const match = code.match(/^package\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+    if (!match) continue;
+    const pkg = match[1];
+    if (!pkg.endsWith("_test")) {
+      violations.push({
+        file: rel,
+        line: i + 1,
+        rule: "go-external-test-package",
+        message: `Use external black-box package \`package ${pkg}_test\` instead of \`package ${pkg}\`.`,
+      });
+    }
+    return;
+  }
+}
+
+function checkRust(rel, dirs, fullPath, violations) {
+  if (!isUnderSrc(dirs)) return;
+  const source = readFileSync(fullPath, "utf8");
+  const withoutBlocks = stripBlockCommentsPreservingNewlines(source);
+  const lines = withoutBlocks.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const code = lines[i].replace(/\/\/.*$/, "");
+    const cfgMatches = code.matchAll(/#\s*!?\s*\[\s*cfg(?:_attr)?\s*\(([^\]]*)\)\s*\]/g);
+    for (const match of cfgMatches) {
+      const inner = match[1]
+        .replace(/"[^"]*"|'[^']*'/g, "")
+        .replace(/\bnot\s*\([^()]*\)/g, "");
+      if (/\btest\b/.test(inner)) {
+        violations.push({
+          file: rel,
+          line: i + 1,
+          rule: "rust-no-inline-cfg-test",
+          message: "Move Rust tests out of src/ #[cfg(test)] into external tests/ integration crates.",
+        });
+        break;
+      }
+    }
+  }
+}
+
+function isPrivatePythonIdent(ident) {
+  return /^_[A-Za-z0-9]/.test(ident) && ident !== "_pytest";
+}
+
+function checkPython(rel, dirs, name, fullPath, violations) {
+  if (!/^(test_.*|.*_test)\.py$/.test(name)) return;
+
+  if (isUnderSrc(dirs)) {
+    violations.push({
+      file: rel,
+      rule: "python-no-src-tests",
+      message: "Move Python test out of src/ into tests/.",
+    });
+  }
+
+  const lines = readFileSync(fullPath, "utf8").split(/\r?\n/);
+  let inTriple = null;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    let line = lines[i];
+
+    // Skip lines inside triple-quoted string blocks.
+    if (inTriple) {
+      if (line.includes(inTriple)) inTriple = null;
+      continue;
+    }
+    const tripleMatch = line.match(/^\s*(?:[rRuUfFbB]{0,2})("""|''')/);
+    if (tripleMatch) {
+      const quote = tripleMatch[1];
+      const rest = line.slice(tripleMatch.index + tripleMatch[0].length);
+      if (!rest.includes(quote)) inTriple = quote;
+      continue;
+    }
+
+    line = line.replace(/#.*$/, "").trim();
+    if (!line) continue;
+
+    // Collect parenthesized `from ... import (...)` across lines.
+    const startLine = i + 1;
+    if (/^from\s+\S+\s+import\s*\(/.test(line) && !line.includes(")")) {
+      while (i + 1 < lines.length && !line.includes(")")) {
+        i += 1;
+        line += ` ${lines[i].replace(/#.*$/, "").trim()}`;
+      }
+    }
+
+    const fromMatch = line.match(/^from\s+(\.*[^\s]+|\.+)\s+import\s+(.+)$/);
+    if (fromMatch) {
+      const mod = fromMatch[1];
+      const targets = fromMatch[2].replace(/[()]/g, "");
+      const modPrivate = mod
+        .split(".")
+        .filter(Boolean)
+        .find((seg) => isPrivatePythonIdent(seg));
+      if (modPrivate) {
+        violations.push({
+          file: rel,
+          line: startLine,
+          rule: "python-no-private-imports",
+          message: `Avoid importing private module segment \`${modPrivate}\` in tests; test through the public API.`,
+        });
+        continue;
+      }
+      for (const item of targets.split(",")) {
+        const sym = item.trim().split(/\s+as\s+/)[0]?.trim();
+        if (sym && isPrivatePythonIdent(sym)) {
+          violations.push({
+            file: rel,
+            line: startLine,
+            rule: "python-no-private-imports",
+            message: `Avoid importing private symbol \`${sym}\` in tests; test through the public API.`,
+          });
+          break;
+        }
+      }
+      continue;
+    }
+
+    const importMatch = line.match(/^import\s+(.+)$/);
+    if (importMatch) {
+      for (const item of importMatch[1].split(",")) {
+        const mod = item.trim().split(/\s+as\s+/)[0]?.trim();
+        const modPrivate = mod
+          ?.split(".")
+          .filter(Boolean)
+          .find((seg) => isPrivatePythonIdent(seg));
+        if (modPrivate) {
+          violations.push({
+            file: rel,
+            line: startLine,
+            rule: "python-no-private-imports",
+            message: `Avoid importing private module segment \`${modPrivate}\` in tests; test through the public API.`,
+          });
+          break;
+        }
+      }
+    }
+  }
+}
+
+function main() {
+  const { json, root } = parseArgs(process.argv.slice(2));
+  const files = listFiles(root);
+  const violations = [];
+
+  for (const rel of files) {
+    const parts = rel.split("/");
+    const dirs = parts.slice(0, -1);
+    const name = basename(rel);
+    if (hasFixtureDir(dirs)) continue;
+
+    const fullPath = join(root, rel);
+
+    if (/\.[cm]?[jt]sx?$/i.test(name)) {
+      checkJsTs(rel, dirs, name, violations);
+    } else if (name.endsWith("_test.go")) {
+      checkGo(rel, fullPath, violations);
+    } else if (name.endsWith(".rs")) {
+      checkRust(rel, dirs, fullPath, violations);
+    } else if (name.endsWith(".py")) {
+      checkPython(rel, dirs, name, fullPath, violations);
+    }
+  }
+
+  violations.sort((a, b) => a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0));
+
+  if (json) {
+    process.stdout.write(`${JSON.stringify({ ok: violations.length === 0, root, violations }, null, 2)}\n`);
+    process.exit(violations.length === 0 ? 0 : 1);
+  }
+
+  if (violations.length > 0) {
+    for (const v of violations) {
+      const loc = v.line ? `${v.file}:${v.line}` : v.file;
+      process.stderr.write(`${loc}: [${v.rule}] ${v.message}\n`);
+    }
+    process.stderr.write(`Found ${violations.length} test-layout violation${violations.length === 1 ? "" : "s"}.\n`);
+    process.exit(1);
+  }
+}
+
+main();

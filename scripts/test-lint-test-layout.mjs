@@ -1,0 +1,180 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const BIN = fileURLToPath(new URL("./lint-test-layout", import.meta.url));
+
+function withFixture(files, run) {
+  const dir = mkdtempSync(join(tmpdir(), "lint-test-layout-"));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      const full = join(dir, rel);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content);
+    }
+    run(dir);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function invoke(args, cwd) {
+  const result = spawnSync(BIN, args, { cwd, encoding: "utf8" });
+  assert.ifError(result.error);
+  return result;
+}
+
+test("passes on a clean black-box polyglot layout", () => {
+  withFixture(
+    {
+      "src/index.ts": "export const add = (a: number, b: number) => a + b;\n",
+      "test/e2e/app.spec.ts": "export {};\n",
+      "test/integration/add.test.ts": "export {};\n",
+      "pkg/math/math.go": "package math\n",
+      "pkg/math/math_test.go": "// comment\n/* block */\npackage math_test\n",
+      "crates/core/src/lib.rs": '#[cfg(feature = "test")]\npub fn f() {}\n#[cfg(not(test))]\npub fn g() {}\n// #[cfg(test)]\n',
+      "crates/core/tests/parser.rs": "fn test_parser() {}\n",
+      "src/app/core.py": "def run(): return 1\n",
+      "tests/test_app.py": "from __future__ import annotations\nimport _pytest\nfrom app.core import run\n",
+      "tests/fixtures/src/ignored.test.ts": "export {};\n",
+    },
+    (dir) => {
+      const res = invoke([dir]);
+      assert.equal(res.status, 0, res.stderr);
+      assert.equal(res.stdout, "");
+      assert.equal(res.stderr, "");
+
+      const jsonRes = invoke(["--json", dir]);
+      assert.equal(jsonRes.status, 0, jsonRes.stderr);
+      const parsed = JSON.parse(jsonRes.stdout);
+      assert.equal(parsed.ok, true);
+      assert.deepEqual(parsed.violations, []);
+    },
+  );
+});
+
+test("flags colocated JS/TS unit tests and __tests__ inside src/", () => {
+  withFixture(
+    {
+      "src/utils.test.ts": "export {};\n",
+      "apps/web/src/components/__tests__/Button.tsx": "export {};\n",
+      "apps/web/test/integration/Button.test.tsx": "export {};\n",
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { ok, violations } = JSON.parse(res.stdout);
+      assert.equal(ok, false);
+      assert.deepEqual(
+        violations.map((v) => [v.file, v.rule]),
+        [
+          ["apps/web/src/components/__tests__/Button.tsx", "js-ts-no-src-tests"],
+          ["src/utils.test.ts", "js-ts-no-src-tests"],
+        ],
+      );
+    },
+  );
+});
+
+test("flags internal Go test packages and allows external *_test packages", () => {
+  withFixture(
+    {
+      "internal/auth/auth_test.go": "//go:build unix\n\npackage auth\n",
+      "internal/auth/ext_test.go": "package auth_test\n",
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { violations } = JSON.parse(res.stdout);
+      assert.equal(violations.length, 1);
+      assert.equal(violations[0].file, "internal/auth/auth_test.go");
+      assert.equal(violations[0].line, 3);
+      assert.equal(violations[0].rule, "go-external-test-package");
+    },
+  );
+});
+
+test("flags inline Rust #[cfg(test)] in src/ but allows external tests/", () => {
+  withFixture(
+    {
+      "crates/core/src/parser.rs": "pub fn parse() {}\n\n#[cfg(test)]\nmod tests {}\n",
+      "crates/core/src/codec.rs": "#[cfg(all(unix, test))]\nmod tests {}\n",
+      "crates/core/tests/codec.rs": "#[cfg(test)]\nmod helper {}\n",
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { violations } = JSON.parse(res.stdout);
+      assert.deepEqual(
+        violations.map((v) => [v.file, v.line, v.rule]),
+        [
+          ["crates/core/src/codec.rs", 1, "rust-no-inline-cfg-test"],
+          ["crates/core/src/parser.rs", 3, "rust-no-inline-cfg-test"],
+        ],
+      );
+    },
+  );
+});
+
+test("flags Python tests in src/ and private imports in tests/", () => {
+  withFixture(
+    {
+      "src/pkg/test_internal.py": "def test_x(): pass\n",
+      "tests/test_priv.py": [
+        "from pkg._secret import token",
+        "from pkg import (",
+        "    public_fn,",
+        "    _private_helper,",
+        ")",
+        "import pkg._hidden",
+        "",
+      ].join("\n"),
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { violations } = JSON.parse(res.stdout);
+      assert.deepEqual(
+        violations.map((v) => [v.file, v.line ?? null, v.rule]),
+        [
+          ["src/pkg/test_internal.py", null, "python-no-src-tests"],
+          ["tests/test_priv.py", 1, "python-no-private-imports"],
+          ["tests/test_priv.py", 2, "python-no-private-imports"],
+          ["tests/test_priv.py", 6, "python-no-private-imports"],
+        ],
+      );
+    },
+  );
+});
+
+test("respects .gitignore when run inside a git repository", () => {
+  withFixture(
+    {
+      ".gitignore": "generated/\n",
+      "generated/src/foo.test.ts": "export {};\n",
+      "test/e2e/smoke.spec.ts": "export {};\n",
+    },
+    (dir) => {
+      const init = spawnSync("git", ["init", "-q"], { cwd: dir });
+      assert.equal(init.status, 0);
+      const res = invoke([dir]);
+      assert.equal(res.status, 0, res.stderr);
+    },
+  );
+});
+
+test("handles --help and invalid CLI arguments with proper exit codes", () => {
+  const help = invoke(["--help"]);
+  assert.equal(help.status, 0);
+  assert.match(help.stdout, /Usage: lint-test-layout/);
+  assert.equal(help.stderr, "");
+
+  const bad = invoke(["--nope"]);
+  assert.equal(bad.status, 2);
+  assert.equal(bad.stdout, "");
+  assert.match(bad.stderr, /unknown option/);
+});

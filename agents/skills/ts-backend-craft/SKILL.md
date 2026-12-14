@@ -31,7 +31,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Test through real request handlers and local platform bindings in the Workers runtime (not Node-only mocks), exercising auth, malformed payloads, timeouts, duplicate messages, and storage failures where relevant.
+- Test black-box E2E (`test/e2e/`) and integration (`test/integration/` or `tests/`) through real request handlers and local platform bindings in the Workers runtime (not Node-only mocks or colocated `src/**/*.test.ts` unit tests), exercising auth, malformed payloads, timeouts, duplicate messages, and storage failures where relevant. Put fast black-box tests for pure parsers, codecs, or state machines under `test/integration/` or `tests/` via exported APIs.
 - Add a regression test for bug fixes and Playwright coverage for changed user journeys when a practical local path exists; otherwise verify the closest observable behavior and disclose coverage gaps.
 - Run the repo's relevant checks (`pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`, e2e/build as scoped to the change) and report exact commands and outcomes.
 

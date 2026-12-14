@@ -33,7 +33,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Write table-driven tests (`t.Run`, `t.TempDir()`, `t.Cleanup()`, `t.Helper()`) against real local state and `httptest.NewServer` for HTTP boundaries rather than brittle mocks.
+- Test black-box E2E first; for package-level tests use external test packages (`package <name>_test`) with table-driven subtests (`t.Run`, `t.TempDir()`, `t.Cleanup()`, `t.Helper()`) against real local state and `httptest.NewServer` rather than internal white-box tests or mocks.
 - Always run `go test -race ./...` on concurrent code, plus `go vet ./...` and `golangci-lint run` when configured; report exact commands and outcomes.
 
 ## Related
