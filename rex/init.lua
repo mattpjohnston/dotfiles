@@ -35,6 +35,8 @@ if rex_agents_fh then
 
   rex.bind("ctrl+shift+g", "client.mode.enter", { name = "agents", once = true })
   rex.bind("agents/d", "rex_agents_toggle_drawer")
+  rex.bind("agents/]", "rex_agents_next_drawer")
+  rex.bind("agents/[", "rex_agents_previous_drawer")
   rex.bind("agents/a", "rex_agents_picker")
   rex.bind("agents/p", "rex_agents_picker")
   rex.bind("agents/s", "rex_agents_spawn")
