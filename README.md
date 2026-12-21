@@ -40,6 +40,13 @@ To make the prompt colours follow the terminal's light or dark mode, add this li
 source "$HOME/repos/dotfiles/shell/prompt-mode.sh"
 ```
 
+## Project checks
+
+If you keep `mattpjohnston/repo-seed` at `~/repos/repo-seed`, `scripts/setup-agents`
+links `project-check` into `~/.local/bin`. Run `project-check --plan` in a repo.
+Review the commands before using `project-check --run`. The plan does not
+replace the repo's own instructions or prove that its CI ran.
+
 ## Tools
 
 Install [Homebrew](https://brew.sh), then the shared packages and the editor tools:

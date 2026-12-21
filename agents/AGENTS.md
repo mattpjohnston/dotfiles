@@ -32,6 +32,18 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Ask before force-pushing, rewriting pushed history, deleting branches, or making production changes.
 - Handle error paths cleanly so failures leave state consistent (no half-written rows or lost user credit). Use platform crypto for tokens and constant-time comparison for secrets.
 
+## Checks for existing and new projects
+
+Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/2130046873268334977) when setting up a project or changing behaviour. Keep checks in the repository so people and agents can run them with the same command.
+
+- For an existing repo, run `project-check --plan` if installed. Read the commands and use `project-check --run` only in a trusted checkout. Follow repo-specific instructions and host limits. For a new project, use the check command from `mattpjohnston/repo-seed` unless the repo already supplies a stricter one.
+- Start with the failure that matters. Encode invalid states in types or reject them at the boundary. Remove obsolete paths. Use a syntax-aware tool for broad rewrites.
+- Extend the project's existing check command. Cover formatting, types, lint, dependency boundaries, unused code and public behaviour. Run the same command in CI on a clean checkout with locked dependencies. Keep the local feedback loop short. Give longer checks a separate command and CI job.
+- Reproduce a bug before fixing it. Test the real interface. Use fixtures for stable output, generated cases for boundaries and a reference model for stateful rules. Change one rule on purpose in a disposable copy to see whether the test catches it. A build failure does not count.
+- For high-risk decisions, state an invariant and test it at runtime. Consider a solver or model checker for the smallest useful rule. State what the proof covers. Use replayable traces for timing and concurrency bugs. Redact private data. Plan a limited rollout and a way back for live changes.
+- Before adding a prompt, skill or review rule, check what a tool can decide. For the rest, keep representative inputs, expected outcomes and a baseline. Compare results with and without the rule. Record regressions and remove rules that do not help.
+- For a new repo, include a failing example, a passing check and a CI entry before the first merge. For existing repos, preserve stronger checks. Report specific gaps rather than declaring a project verified because a file exists.
+
 ## Verification
 
 - Test black-box E2E first (`test/e2e/` or the repo's E2E suite) as far as practical, against real requests, real storage, and real binaries. Use black-box integration or package-boundary tests (`test/integration/`, `tests/`, Go `package *_test`, Rust external `tests/`) for behavior E2E cannot cleanly isolate—including fast table or property tests for pure parsers, codecs, and state machines through their public API. Do not write white-box unit tests or mock internal collaborators.
