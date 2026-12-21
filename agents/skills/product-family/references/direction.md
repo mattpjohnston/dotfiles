@@ -46,7 +46,7 @@ For each new workflow, test interruption, resumption and handoff. Does the next 
 
 We are building a boutique software studio, not a ship-speed factory. Every product and venture is judged across eight axes: **Product** (clear, useful promise), **Experience** (complete, considered primary workflow), **Engineering** (simple, robust, maintainable), **Reliability** (failure, interruption, recovery), **Performance** (measured, not guessed), **Craft** (no detail you would hesitate to put your name on), **Agent readiness** (inspectable, scriptable, operable), and **Commercial readiness** (defensible claims, licences, dependencies, operating assumptions).
 
-Keep review-and-fix loops running until a cross-model review returns clean, anchored to an explicit threat model and realistic failure boundary so reviews catch real defects instead of chasing contrived edge cases. Stop and escalate only if a finding fails twice (re-examine the premise), two consecutive rounds fail to shrink real findings, or a fix demands an out-of-scope redesign.
+Keep review-and-fix loops running until a cross-model review returns clean, anchored to an explicit threat model and realistic failure boundary so reviews catch real defects instead of chasing contrived edge cases. Stop and escalate only if a finding fails twice (re-examine the premise), two consecutive rounds fail to shrink real findings or introduce regressions, or a fix demands an out-of-scope redesign.
 
 ## Technology and infrastructure
 
