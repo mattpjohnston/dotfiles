@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+      - name: Lint shell scripts
+        run: |
+          shellcheck \
+            scripts/apply-rectangle \
+            scripts/setup-agents \
+            scripts/setup-editor-tools \
+            scripts/sync-pstack \
+            scripts/update-tools
+      - name: Run lint-test-layout tests
+        run: node --test scripts/test-lint-test-layout.mjs
+      - name: Run update-tools tests
+        run: node --test scripts/test-update-tools.mjs
+      - name: Verify setup-agents idempotency in disposable HOME
+        run: |
+          tmp_home="$(mktemp -d)"
+          trap 'rm -rf "$tmp_home"' EXIT
+          mkdir -p "$tmp_home/.agents" "$tmp_home/.codex"
+          printf 'keep-me\n' > "$tmp_home/.agents/unrelated.txt"
+          printf 'manual-agents-doc\n' > "$tmp_home/.codex/AGENTS.md"
+
+          HOME="$tmp_home" sh scripts/setup-agents
+          test -L "$tmp_home/.agents/AGENTS.md"
+          test -L "$tmp_home/.local/bin/lint-test-layout"
+          test -f "$tmp_home/.pi/agent/settings.json"
+          test "$(cat "$tmp_home/.agents/unrelated.txt")" = "keep-me"
+          test ! -L "$tmp_home/.codex/AGENTS.md"
+          test "$(cat "$tmp_home/.codex/AGENTS.md")" = "manual-agents-doc"
+
+          # Second run must succeed idempotently and preserve unrelated files.
+          HOME="$tmp_home" sh scripts/setup-agents
+          test -L "$tmp_home/.agents/AGENTS.md"
+          test "$(cat "$tmp_home/.agents/unrelated.txt")" = "keep-me"
+          test "$(cat "$tmp_home/.codex/AGENTS.md")" = "manual-agents-doc"
