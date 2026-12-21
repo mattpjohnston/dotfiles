@@ -8,6 +8,7 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Agree what counts as a result. Distinguish hypothesis, proof, and empirical evidence; negative or inconclusive findings can complete an investigation. Tests, proof checkers, and experiments outrank model agreement.
 - For resumable multi-session work, keep a short `brief.md` and `progress.md` (or existing equivalents) with one handoff owner, kept out of git in code repos and removed once landed. On resume, inspect actual artifacts and check receipts before repeating external effects.
 - Delegate separable work with clear scope and checks; isolate concurrent writers. Prefer a different model family when a second review is genuinely useful.
+- Run cross-model review-and-fix loops (preferring a different model family when available; after fixing findings, always run a follow-up review) until a review returns clean before offering to commit, push, or deploy. Scope reviews to the project's threat model and realistic user/operational failure modes so loops do not chase contrived edge cases. Stop and escalate instead of spinning if the same finding fails twice (re-examine the premise), if two consecutive rounds fail to reduce real findings or introduce regressions, or if fixing a finding requires an out-of-scope architecture change.
 - Before unattended work, establish acceptance criteria, permissions, budget, and stop conditions. Don't promise crash restart, protected acceptance, quota failover, or blanket cancellation without testing the actual runtime.
 
 ## Resourcefulness
@@ -16,6 +17,17 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Take safe, reversible steps within scope without handing the task back. Distinguish "not checked", "attempted and failed", "requires permission", and "not possible".
 - When a step needs a real TTY, live browser, 2FA tap, or other human input that a non-interactive shell cannot finish, do not hand the whole task back. Use an available local tool (such as a Rex pane via the `rex` skill, a live browser session, or a native CLI) to bring only that human step to the user, wait for it, and finish the rest yourself.
 - When blocked, state what you tried, the concrete error or missing capability, and the smallest action needed to proceed, while completing any unblocked work.
+- On the local Fedora workstation (`SUDO_NOPASSWD`), install missing CLIs, compilers, solvers, or libraries additively (`sudo dnf install -y`, `brew`, `uv`, `cargo`, or source build) rather than working around their absence. Do not run global `dnf upgrade`, remove shared system libraries, or alter sibling run directories, and keep Python project dependencies isolated in each repo's `.venv` via `uv`.
+- When asked to copy text to the user's clipboard inside Rex and a remote client is attached (`rex client ls`), emit `OSC 52` inside a transient non-focus-stealing Rex PTY (`rex run --focus=false --wait -- sh -c 'printf "\033]52;c;%s\007" "$1"; sleep 0.5' _ "$B64"`) alongside local `wl-copy` (redirecting `wl-copy` stdout/stderr to `/dev/null` and verifying with `wl-paste -n`).
+- On `ws`, launch heavy background work with `bg-compute <command>` unless the project already puts it in `compute.slice`, as the website’s `pnpm test` does. The shared pool yields to interactive work without a fixed CPU or disk throughput cap. If a guarded command refuses to start, don’t retry outside the limits. Set `OMP_NUM_THREADS` or `POLARS_MAX_THREADS` explicitly when overriding batch defaults.
+
+## Shell tools and resource use
+
+- Use `rg` for text search, `rg --files` or `fd` to find files, `jq` for JSON, and Mike Farah's `yq` for YAML. Use the same toolbox for other tasks: `eza` for browsing trees, `bat` for human-readable file views, `delta` for human-readable Git diffs, and `fzf` or `zoxide` for interactive navigation.
+- Prefer `procs` or `btop` for interactive process inspection, `duf` for filesystem capacity, and `dust` for a named directory's footprint. Use `sd` for simple text replacements, `xh` for ad hoc HTTP, `doggo` for DNS lookups, `ouch` for archives, `watchexec` for repo-scoped watches, and `hyperfine` for controlled CLI timings.
+- Keep standard tools for portable scripts and their specific features. These tools aren't flag- or output-compatible replacements; don't alias over standard commands or parse human-formatted output.
+- Start searches in the current repo or a named subdirectory; never recursively search an entire home directory or filesystem to find a project file. Keep ignore rules enabled. If ignored files are needed, target their specific directory instead of enabling `--no-ignore` or `--hidden` across a broad tree. Cap output and use a low thread count (`rg -j 2` or `fd -j 2`) for large searches on shared hosts. A pipe to `head` is not a runtime limit for a search that finds nothing.
+- Keep disk- or memory-heavy jobs bounded: check what is already running, don't overlap broad scans or builds with other heavy work unless needed, and give background jobs a time limit and a clear owner. Use the host's workload limits when available; a tool preference alone does not isolate resources.
 
 ## Engineering and simplicity
 
@@ -32,6 +44,17 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Ask before force-pushing, rewriting pushed history, deleting branches, or making production changes.
 - Handle error paths cleanly so failures leave state consistent (no half-written rows or lost user credit). Use platform crypto for tokens and constant-time comparison for secrets.
 
+## Quality and craft
+
+Apply [Mitchell Hashimoto's point about shipping speed](https://x.com/mitchellh/status/2133971092725518692) to every project and venture, existing or new. When time is short, cut scope or move the date. Never lower the standard to hit it.
+
+- Before building, name the smallest useful outcome and the failure that would most damage trust. Agree on what would demonstrate both success and safe recovery.
+- Use the finished work as its intended audience would, through the real entry point. Try the failure too. Check the details people encounter, including defaults, wording, accessibility, responsiveness and what happens to their work after an interruption. Fix rough edges in the changed path before calling it done.
+- Keep the implementation as simple as the behaviour allows. Automate repeatable checks. Use judgement for the rest and record what you actually observed. A green build alone cannot establish that the experience is good or a claim is true.
+- Label experiments and unverified claims. If a material defect or missing evidence undermines the promise, narrow the promise or hold the release. State the gap and the next check. Stop when the work meets the agreed standard. Do not add ceremony or unrelated polish.
+- Scrutinise every project and venture (existing or new) across eight axes before calling it ready: (1) **Product** — clear, genuinely useful core promise; (2) **Experience** — complete, considered primary workflow; (3) **Engineering** — simple, robust, maintainable implementation; (4) **Reliability** — behaviour under failure, interruption, and recovery; (5) **Performance** — actual measurements, not guesses; (6) **Craft** — no rough detail you would hesitate to put your name on; (7) **Agent readiness** — clean programmatic inspection and operation; (8) **Commercial readiness** — defensible claims, dependencies, licensing, and operating assumptions.
+- Maintain an explicit threat model and realistic-failure boundary per project (what attackers, faults, and inputs are in scope vs out of scope) so reviews catch real bugs without spiralling on unrealistic synthetic edge cases.
+
 ## Checks for existing and new projects
 
 Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/2130046873268334977) when setting up a project or changing behaviour. Keep checks in the repository so people and agents can run them with the same command.
@@ -44,6 +67,8 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 - Before adding a prompt, skill or review rule, check what a tool can decide. For the rest, keep representative inputs, expected outcomes and a baseline. Compare results with and without the rule. Record regressions and remove rules that do not help.
 - For a new repo, include a failing example, a passing check and a CI entry before the first merge. For existing repos, preserve stronger checks. Report specific gaps rather than declaring a project verified because a file exists.
 
+For Cede, read and apply `.agents/skills/unslop/SKILL.md` to everything a person will read, including chat, commands' help and errors, docs, issues, reviews, commits and releases. Preserve machine-readable contracts and literal quotations.
+
 ## Verification
 
 - Test black-box E2E first (`test/e2e/` or the repo's E2E suite) as far as practical, against real requests, real storage, and real binaries. Use black-box integration or package-boundary tests (`test/integration/`, `tests/`, Go `package *_test`, Rust external `tests/`) for behavior E2E cannot cleanly isolate—including fast table or property tests for pure parsers, codecs, and state machines through their public API. Do not write white-box unit tests or mock internal collaborators.
@@ -52,11 +77,25 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 - Fix flaky tests instead of retrying past them. Do not weaken checks (`any`, `@ts-ignore`, lint disables, skipped tests) unless the line carries a reason and a date.
 - Measure before optimizing: state the baseline, change one thing, measure again.
 
+## Product and web design
+
+For product UI, websites, landing pages, or vision and roadmap work, read `~/.agents/skills/product-family/SKILL.md` when available (fallback: `~/repos/dotfiles/agents/skills/product-family/SKILL.md`). Apply the relevant brief only. A “family sweep” is a read-only parity and roadmap review unless I explicitly request changes.
+
+- For my products, websites and landing pages, use a shared visual language without naming the inspiration. Prefer restrained sans typography, sentence case, precise alignment and Paper Mono for readings, commands and metadata. Bundle and ship Paper Mono (and chosen web/app fonts, self-hosted with OFL/license files) inside every GUI, desktop app, embedded web UI and website rather than relying on local font installation or external CDNs; leave raw terminal CLI and hosted Markdown user-controlled. Choose surfaces from the platform, subject and existing identity. The family shares no prescribed colour temperature or page template. Give each product its own mark and imagery. Reserve expressive colour for artwork; inside instruments, make exceptions legible without colour.
+- On the web, lead with a specific promise, one useful action and the work itself: a working example, close-up of the real interface, photograph or other original artifact. Pair asymmetric, generously spaced layouts with compact controls and short editorial copy. Use a narrow reading column for essays. Avoid generic feature grids, inflated claims and ornamental motion. Recompose for phones; preserve keyboard access, reduced motion, readable static content and fast first paint.
+- Design around work that can be resumed, inspected and handed off. Where applicable, keep the same identity, context, history and actions across devices, people, agents, GUI, TUI and CLI. Prefer structured events to scraping. Make ownership, permissions, freshness, failure and recovery clear. Keep routine interactions immediate, give people control over automation and never advertise a capability before it is verified.
+
 ## Default stack and domain skills
 
-Follow existing repository versions and scripts; do not upgrade tools during unrelated work. For greenfield projects unless specified otherwise:
-- **JS/TS & web:** pnpm, strict TypeScript, type-aware oxlint, oxfmt, Vitest, Playwright; TanStack Start (React or Solid) on Cloudflare Workers (Hono only for a separate API need).
-- **Python:** uv, ruff, ty, pytest.
+Choose the optimal cutting-edge stable language and framework for each layer rather than forcing one tool everywhere. Follow existing repository versions and scripts during unrelated work; schedule major stack upgrades as dedicated, verifiable changes and check official docs/registries for current stable APIs. Default stack across new and modernised projects:
+- **Infrastructure:** Cloudflare-native by default (Workers, D1, R2, KV, Queues, Durable Objects, `@cloudflare/vite-plugin`, `cf` CLI / Wrangler).
+- **Static & content websites:** Astro on Cloudflare Workers.
+- **Interactive web applications:** Solid 2.0 (NOT SolidStart) or TanStack Start (Solid or React) on Cloudflare Workers.
+- **TypeScript APIs:** Hono on Cloudflare Workers.
+- **JS/TS tooling & styling:** Vite 8+ (Rolldown), pnpm, strict TypeScript, type-aware oxlint and oxfmt (prefer over legacy ESLint/Webpack), Vitest, Playwright. Use modern native CSS (`@layer`, nesting, `light-dark()`, container queries, `oklch()`); if a styling framework is needed, prefer StyleX over Tailwind; zero runtime CSS-in-JS.
+- **Python (APIs, ML, scientific, grading, scripting):** Litestar for Python APIs; uv, ruff, ty, pytest.
+- **Systems, CLIs, TUIs, backends & native desktop:** Rust (Axum for HTTP backends, Tauri 2 + Solid 2.0 for cross-platform desktop apps/popovers, GPUI for native GPU desktop workspaces like Baro, Ratatui for TUIs), or static `CGO_ENABLED=0` Go where Go's stdlib/concurrency/control-plane ecosystem is the stronger fit.
+- **Data, boundaries & sandboxes:** SQLite (WAL) / Cloudflare D1 for local and edge state (`sqlx`/`rusqlite` in Rust, `modernc.org/sqlite` in Go), migrating to PostgreSQL if a workload outgrows SQLite/D1; DuckDB + Polars for analytical/scientific workloads; Valibot or Zod v4 (TS, Standard Schema), msgspec / Pydantic v2 (Python/Litestar), and serde + `ts-rs` (Rust ↔ TS codegen); rootless Podman (OCI) for local sandboxes.
 
 Domain-specific implementation guidance lives in `~/.agents/skills/` (`frontend-craft`, `ts-backend-craft`, `python-craft`, `rust-craft`, `go-craft`, `sql-craft`, `service-craft`, `ml-craft`, `cli-craft`, plus manual `c-cpp-craft` and `sci-data-craft`). Load only the relevant skill when working in that domain, and check official docs for current platform APIs.
 
