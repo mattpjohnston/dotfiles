@@ -91,6 +91,7 @@ Domain-specific implementation guidance lives in `~/.agents/skills/` (`frontend-
 
 ## Conditional references
 
+- Read `~/.agents/private.md` when it exists before product, website, design, vision or roadmap work, and before writing anything people will read for one of my projects. It is local only: never copy its contents into a repo, issue or pull request.
 - Read `~/.agents/routing.md` only for delegation, model routing/allowance decisions, or explicit `pstack` use.
 - Read `~/.agents/runtime/pi.md` for Pi-specific delegation, continuation, image, or browser details, and `~/.agents/runtime/opencode.md` for OpenCode agent roles.
 - Use `pstack` only when a task specifically needs one of its methods; `~/repos/dotfiles/scripts/sync-pstack` is its upstream updater.
