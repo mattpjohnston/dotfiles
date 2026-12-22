@@ -69,3 +69,10 @@ if type(rex.set) == "function" then
   end
 end
 
+local rex_quota = os.getenv("HOME") .. "/.config/rex/quota.lua"
+local rex_quota_fh = io.open(rex_quota)
+if rex_quota_fh then
+  rex_quota_fh:close()
+  dofile(rex_quota)
+  rex.bind("ctrl+shift+u", "rex_usage_hud")
+end

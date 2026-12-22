@@ -2,12 +2,21 @@ brew "starship"
 
 brew "bat"
 brew "btop"
+brew "doggo"
+brew "duf"
+brew "dust"
 brew "eza"
 brew "fd"
 brew "fzf"
+brew "hyperfine"
 brew "jq"
+brew "ouch"
+brew "procs"
 brew "ripgrep"
+brew "sd"
 brew "tealdeer"
+brew "watchexec"
+brew "xh"
 brew "yq"
 brew "zoxide"
 
@@ -47,5 +56,10 @@ brew "opentofu"
 brew "ffmpeg"
 
 cask "rectangle" if OS.mac?
+cask "orbstack" if OS.mac?
+cask "mattpjohnston/tap/pace", trusted: true if OS.mac?
+
+# Linux hosts run their distribution's Syncthing package.
+brew "syncthing" if OS.mac?
 
 brew "valgrind" if OS.linux?
