@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Run on ws with a bounded compute.slice.
+# 2026-12-22: single-quoted scripts below must expand inside bg-compute, not here.
+# shellcheck disable=SC2016
 set -euo pipefail
 launcher="$(dirname "$0")/bg-compute"
 state=$(mktemp -d)
@@ -46,13 +48,10 @@ for id in a b c; do
 done
 
 # Arguments reach the command unexpanded, and stay out of the unit description.
-# shellcheck disable=SC2016
 [[ $("$launcher" printf '%s' '${HOME} $$') == '${HOME} $$' ]]
-# shellcheck disable=SC2016
 [[ $("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value') == bg-compute ]]
 
 # Terminating the launcher stops the command before its scratch directory goes.
-# shellcheck disable=SC2016
 "$launcher" bash -c '
   trap '\''[[ -d $TMPDIR ]] && touch "$1/term.clean"; exit 0'\'' TERM
   echo "$TMPDIR" > "$1/term.path"
