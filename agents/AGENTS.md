@@ -73,7 +73,10 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 - Honor the repo's `lint:test-layout` (or `lint-test-layout`) check when present. For bug fixes and changed user flows, add a black-box regression or E2E test when a practical local path exists; otherwise verify the closest observable behavior and disclose the coverage gap.
 - Run the repo's relevant checks (typecheck, lint, format, tests, build) for the scope of the change and report the exact commands and outcomes. Never claim a check passed without running it; report missing or blocked checks explicitly.
 - Fix flaky tests instead of retrying past them. Do not weaken checks (`any`, `@ts-ignore`, lint disables, skipped tests) unless the line carries a reason and a date.
-- Measure before optimizing: state the baseline, change one thing, measure again.
+- Measure before optimizing: state the baseline, change one thing, measure again. For slow checks, separate queue, setup, build and test time. Compare equivalent inputs and cache states; report sample size, wall time and runner minutes, not just the fastest run.
+- Aim for useful local feedback within 10 seconds and a first PR result within a minute. These are planning targets, not timeouts. Run the narrowest relevant behavioural check while editing, then the full required checks on the reviewed head before merge. A fast lane is not a merge gate.
+- Remove repeated setup before cutting coverage. Share immutable build outputs only for identical inputs; isolate writable state. Parallelise independent work within resource limits. If sharding, prove every test runs exactly once. For selection, fall back to full on unknown or shared inputs and compare against the full suite.
+- Retire an implementation-only assertion only after identifying the behaviour it was meant to protect and demonstrating the remaining tests catch a broken example. Keep real platform, privacy, permissions, concurrency and recovery checks. Never buy speed with retries, hidden failures or weaker gates.
 
 ## Default stack and domain skills
 
