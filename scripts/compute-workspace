@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Both launchers enter their bounded systemd unit before invoking this helper.
+set -euo pipefail
+root="$HOME/work/scratch"
+mkdir -p -- "$root"
+fs=$(stat -f -c %T -- "$root")
+case "$fs" in
+  tmpfs|ramfs) echo "Compute scratch needs a disk-backed filesystem at $root." >&2; exit 1 ;;
+esac
+scratch=$(mktemp -d "$root/build.XXXXXXXX")
+trap 'rm -rf --one-file-system -- "$scratch"' EXIT
+export TMPDIR="$scratch" GOTMPDIR="$scratch"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-2}"
+if [[ ! -v RUSTC_WRAPPER ]]; then
+  script=$(readlink -f -- "$0")
+  export COMPUTE_LOCK_DIR="$root"
+  export RUSTC_WRAPPER="${script%/*}/compute-rustc"
+fi
+
+# Run in the background so signals sent only to this wrapper reach the command
+# before the scratch directory is removed. Restore stdin and the signals that
+# bash disables for background commands.
+env --default-signal=INT,QUIT -- "$@" <&0 &
+child=$!
+for sig in HUP INT TERM; do
+  # shellcheck disable=SC2064
+  trap "kill -$sig $child 2>/dev/null || true" "$sig"
+done
+while :; do
+  rc=0
+  wait "$child" || rc=$?
+  kill -0 "$child" 2>/dev/null || break
+done
+exit "$rc"

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Cargo's job count applies to one invocation. Share two compiler slots across
+# launched jobs, including the linkers that rustc waits for.
+set -euo pipefail
+while :; do
+  for slot in 1 2; do
+    exec {lock}>>"$COMPUTE_LOCK_DIR/.rustc-$slot.lock"
+    if flock -n -E 75 "$lock"; then
+      exec "$@"
+    else
+      rc=$?
+      exec {lock}>&-
+      [[ $rc == 75 ]] || exit "$rc"
+    fi
+  done
+  sleep 0.1
+done
