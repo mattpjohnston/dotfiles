@@ -86,6 +86,6 @@ Update plugins and parsers by hand:
 
 ## Updates
 
-Run `update` in a new shell. It runs `scripts/update-tools`, which updates Homebrew packages, pnpm global packages, the editor tools, Pi extensions, uv's Python and tools, Rust, and agent skills. On ws, `update` also upgrades Fedora and Flatpak packages, then updates Podman containers and Hermes. Firmware and Neovim plugins are updated separately.
+Run `update` in a new shell. It runs `scripts/update-tools`, which updates Homebrew packages, pnpm global packages, the editor tools, Pi extensions, uv's Python and tools, Rust, and agent skills. On ws, `update` also upgrades Fedora and Flatpak packages. Firmware and Neovim plugins are updated separately.
 
 Test the update steps with `node --test scripts/test-update-tools.mjs`. The tests need network access. They use an isolated `PNPM_HOME`, so they don't change your installed tools.
