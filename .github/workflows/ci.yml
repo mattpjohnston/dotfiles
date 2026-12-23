@@ -28,9 +28,13 @@ jobs:
         run: |
           shellcheck \
             scripts/apply-rectangle \
+            scripts/bg-compute \
+            scripts/compute-rustc \
+            scripts/compute-workspace \
             scripts/setup-agents \
             scripts/setup-editor-tools \
             scripts/sync-pstack \
+            scripts/test-bg-compute \
             scripts/update-tools
       - name: Run lint-test-layout tests
         run: node --test scripts/test-lint-test-layout.mjs

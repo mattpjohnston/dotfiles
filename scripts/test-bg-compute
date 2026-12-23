@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Run on ws with a bounded compute.slice.
+# 2026-12-22: single-quoted scripts below must expand inside bg-compute, not here.
+# shellcheck disable=SC2016
+set -euo pipefail
+launcher="$(dirname "$0")/bg-compute"
+state=$(mktemp -d)
+trap 'rm -rf -- "$state"' EXIT
+rc=0
+env -u CARGO_BUILD_JOBS -u RUSTC_WRAPPER "$launcher" bash -euc '
+  grep -q /compute.slice/ /proc/self/cgroup
+  [[ $TMPDIR == "$HOME/work/scratch/"* && $GOTMPDIR == "$TMPDIR" ]]
+  [[ $(stat -c %a "$TMPDIR") == 700 && $(stat -f -c %T "$TMPDIR") != tmpfs ]]
+  [[ $CARGO_BUILD_JOBS == 2 && -x $RUSTC_WRAPPER ]]
+  [[ $(mktemp) == "$TMPDIR/"* ]]
+  printf "%s\n" "$TMPDIR" > "$1/path"
+  exit 37
+' _ "$state" || rc=$?
+[[ $rc == 37 && -s "$state/path" && ! -e $(<"$state/path") ]]
+CARGO_BUILD_JOBS=1 RUSTC_WRAPPER=/bin/true "$launcher" bash -euc '
+  [[ $CARGO_BUILD_JOBS == 1 && $RUSTC_WRAPPER == /bin/true ]]
+  read -r line
+  [[ $line == "two words" && $1 == "$line" ]]
+' _ 'two words' <<< 'two words'
+
+# Hold two slots across independent scopes. A third command must wait until release.
+cat > "$state/hold" <<'HOLD'
+touch "$1/$2.in"
+until [[ -f "$1/release" ]]; do sleep .05; done
+HOLD
+pids=()
+for id in a b c; do
+  env -u RUSTC_WRAPPER "$launcher" timeout 12 bash -euc '
+    echo "$TMPDIR" > "$1/$2.path"
+    export COMPUTE_LOCK_DIR="$1"
+    exec "$RUSTC_WRAPPER" bash "$1/hold" "$1" "$2"
+  ' _ "$state" "$id" &
+  pids+=("$!")
+done
+timeout 6 bash -c 'until [[ $(find "$1" -name "*.path" | wc -l) == 3 && $(find "$1" -name "*.in" | wc -l) -ge 2 ]]; do sleep .05; done' _ "$state"
+sleep .3
+[[ $(find "$state" -name '*.in' | wc -l) == 2 ]]
+touch "$state/release"
+for pid in "${pids[@]}"; do wait "$pid"; done
+[[ $(sort -u "$state"/*.path | wc -l) == 3 ]]
+for id in a b c; do
+  [[ -f "$state/$id.in" && ! -e $(<"$state/$id.path") ]]
+done
+
+# Arguments reach the command unexpanded, and stay out of the unit description.
+[[ $("$launcher" printf '%s' '${HOME} $$') == '${HOME} $$' ]]
+[[ $("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value') == bg-compute ]]
+
+# Terminating the launcher stops the command before its scratch directory goes.
+"$launcher" bash -c '
+  trap '\''[[ -d $TMPDIR ]] && touch "$1/term.clean"; exit 0'\'' TERM
+  echo "$TMPDIR" > "$1/term.path"
+  for _ in {1..200}; do sleep .05; done
+' _ "$state" &
+launcher_pid=$!
+timeout 6 bash -c 'until [[ -s "$1/term.path" ]]; do sleep .05; done' _ "$state"
+kill -TERM "$launcher_pid"
+wait "$launcher_pid" || true
+[[ -f "$state/term.clean" && ! -e $(<"$state/term.path") ]]
