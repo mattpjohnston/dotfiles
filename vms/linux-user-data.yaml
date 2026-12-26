@@ -1,0 +1,73 @@
+#cloud-config
+# First boot of linux-vm. build-linux fills in @SSH_KEY@.
+hostname: linux-vm
+users:
+  - name: agent
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    lock_passwd: true
+    ssh_authorized_keys: ["@SSH_KEY@"]
+ssh_pwauth: false
+swap: {filename: /swapfile, size: 4G}
+package_update: true
+package_upgrade: true
+packages:
+  - qemu-guest-agent
+  - build-essential
+  - pkg-config
+  - libssl-dev
+  - cmake
+  - git
+  - curl
+  - jq
+  - ripgrep
+  - fd-find
+  - sqlite3
+  - unzip
+  - zip
+  - python3-venv
+  - docker.io
+  - docker-buildx
+  - docker-compose-v2
+  - xfce4
+  - xfce4-terminal
+  - xserver-xorg
+  - lightdm
+  - lightdm-gtk-greeter
+  - xdotool
+  - scrot
+write_files:
+  - path: /etc/lightdm/lightdm.conf.d/50-autologin.conf
+    content: |
+      [Seat:*]
+      autologin-user=agent
+      autologin-user-timeout=0
+      user-session=xfce
+  # Plain "ssh linux-vm <command>" reads no shell profile, so set paths here.
+  - path: /etc/environment
+    content: |
+      PATH="/home/agent/.local/bin:/home/agent/.local/share/mise/shims:/home/agent/.cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      DISPLAY=":0"
+      XAUTHORITY="/home/agent/.Xauthority"
+  # Keep the screen on for screenshots.
+  - path: /etc/X11/xorg.conf.d/10-no-blanking.conf
+    content: |
+      Section "ServerFlags"
+        Option "BlankTime" "0"
+        Option "StandbyTime" "0"
+        Option "SuspendTime" "0"
+        Option "OffTime" "0"
+      EndSection
+runcmd:
+  - |
+    set -eu
+    usermod -aG docker agent
+    apt-get purge -y light-locker xfce4-screensaver || true
+    ln -sf /usr/bin/fdfind /usr/local/bin/fd
+    curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
+    sudo -iu agent mise use --global node@24 pnpm uv go rust
+    systemctl set-default graphical.target
+    apt-get clean
+    fstrim -av || true
+    touch /etc/linux-vm-ready
+power_state: {mode: poweroff, condition: true}

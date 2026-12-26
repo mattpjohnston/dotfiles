@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Manage the two throwaway test VMs on ws: linux-vm and windows-vm.
+set -euo pipefail
+
+root=/var/lib/libvirt/images
+
+usage() {
+  cat <<'EOF'
+usage: vm <command> [linux|windows]
+
+  list                     show both VMs
+  start <vm>               start it and wait for SSH
+  stop <vm>                shut it down cleanly
+  reset <vm>               discard every change and return to the clean base
+  screenshot <vm> <file>   save the screen as a PNG
+
+ssh linux-vm and ssh windows-vm start the VM when it is off.
+EOF
+}
+
+die() { echo "vm: $*" >&2; exit 1; }
+# shellcheck disable=SC2032,SC2033 # sudo runs the real virsh
+virsh() { sudo -n virsh -q -c qemu:///system "$@"; }
+
+select_vm() {
+  case "${1:-}" in
+    linux | linux-vm) name=linux-vm ip=192.168.122.10 ;;
+    windows | windows-vm) name=windows-vm ip=192.168.122.11 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+}
+
+state() { virsh domstate "$name" | head -n 1; }
+
+start() {
+  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$name.lock"
+  flock 9
+  case "$(state)" in
+    running) ;;
+    "shut off")
+      # Overcommitting memory has frozen this desktop before, so fail instead.
+      local need have
+      need=$(virsh dominfo "$name" | awk '/^Max memory/ {print $3}')
+      have=$(awk '/^MemAvailable/ {print $2}' /proc/meminfo)
+      ((have > need + 1048576)) ||
+        die "$name needs $((need / 1048576)) GiB plus 1 GiB spare; only $((have / 1048576)) GiB is available. Stop the other VM or a build first."
+      virsh start "$name" >&2
+      ;;
+    *) die "$name is $(state); run: vm stop $name" ;;
+  esac
+  flock -u 9
+  exec 9>&-
+  local deadline=$((SECONDS + 240))
+  until [ -n "$(ssh-keyscan -T 2 "$ip" 2>/dev/null)" ]; do
+    ((SECONDS < deadline)) || die "$name did not answer SSH within 4 minutes; try: vm screenshot $name /tmp/$name.png"
+    sleep 1
+  done
+}
+
+stop() {
+  [ "$(state)" = "shut off" ] && return
+  virsh shutdown "$name" >&2
+  local deadline=$((SECONDS + 120))
+  until [ "$(state)" = "shut off" ]; do
+    ((SECONDS < deadline)) || die "$name is still shutting down after 2 minutes; force it with: sudo virsh destroy $name"
+    sleep 1
+  done
+}
+
+reset() {
+  local dir=$root/$name uuid
+  sudo -n test -f "$dir/base.qcow2" || die "$dir/base.qcow2 is missing"
+  [ "$(state)" = "shut off" ] || virsh destroy "$name" >&2
+  sudo -n rm -f "$dir/disk.qcow2"
+  sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qcow2"
+  # Firmware variables and the TPM belong to the same point in time as the disk.
+  if sudo -n test -f "$dir/base-nvram.qcow2"; then
+    sudo -n cp "$dir/base-nvram.qcow2" "$dir/nvram.qcow2"
+    uuid=$(virsh domuuid "$name" | head -n 1)
+    [ -n "$uuid" ] || die "could not read the $name UUID"
+    sudo -n rm -rf "/var/lib/libvirt/swtpm/$uuid"
+    sudo -n cp -a "$dir/base-tpm" "/var/lib/libvirt/swtpm/$uuid"
+  fi
+  echo "$name is back to its clean base."
+}
+
+case "${1:-}" in
+  list) virsh list --all ;;
+  start) select_vm "${2:-}"; start; echo "$name is ready: ssh $name" ;;
+  stop) select_vm "${2:-}"; stop; echo "$name is off." ;;
+  reset) select_vm "${2:-}"; reset ;;
+  screenshot)
+    select_vm "${2:-}"
+    [ -n "${3:-}" ] || { usage >&2; exit 2; }
+    tmp=$(mktemp -d)
+    trap 'sudo -n rm -rf "$tmp"' EXIT
+    virsh screenshot "$name" "$tmp/screen" >/dev/null
+    sudo -n cat "$tmp/screen" | magick - "png:$3"
+    ;;
+  proxy) select_vm "${2:-}"; start; exec nc "$ip" 22 ;; # used by ~/.ssh/config
+  -h | --help | help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

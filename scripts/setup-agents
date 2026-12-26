@@ -37,6 +37,7 @@ fi
 if [ "$(uname -s)" = Linux ]; then
   link_path "$repo/scripts/bg-compute" "$HOME/.local/bin/bg-compute"
   link_path "$repo/scripts/compute-workspace" "$HOME/.local/bin/compute-workspace"
+  link_path "$repo/scripts/vm" "$HOME/.local/bin/vm"
 fi
 
 for client_doc in \

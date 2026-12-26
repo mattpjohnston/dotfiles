@@ -27,6 +27,15 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - When asked to copy text to the user's clipboard inside Rex and a remote client is attached (`rex client ls`), emit `OSC 52` inside a transient non-focus-stealing Rex PTY (`rex run --focus=false --wait -- sh -c 'printf "\033]52;c;%s\007" "$1"; sleep 0.5' _ "$B64"`) alongside local `wl-copy` (redirecting `wl-copy` stdout/stderr to `/dev/null` and verifying with `wl-paste -n`).
 - On `ws`, launch heavy background work with `bg-compute <command>` unless the project already puts it in `compute.slice`, as the website’s `pnpm test` does. The shared pool yields to interactive work without a fixed CPU or disk throughput cap. If a guarded command refuses to start, don’t retry outside the limits. Set `OMP_NUM_THREADS` or `POLARS_MAX_THREADS` explicitly when overriding batch defaults.
 
+## Test VMs
+
+`ws` has two disposable VMs for testing, repros and anything you wouldn't run on the host. Use them freely, including as admin.
+
+- `ssh linux-vm` (Ubuntu 26.04, Xfce, Docker, Node, Rust, Go, uv) and `ssh windows-vm` (Windows 11 Pro, PowerShell, winget). Connecting starts the VM. `scp` works too.
+- `vm list`, `vm stop <linux|windows>`, `vm reset <linux|windows>` and `vm screenshot <linux|windows> <file.png>`. A reset discards everything in that VM, so check with `vm list` that no other agent is using it.
+- Linux GUI apps start normally over SSH. On Windows, SSH can't reach the desktop, so launch GUI apps with `schtasks /create /tn gui /tr <exe> /sc once /st 00:00 /it /f; schtasks /run /tn gui`.
+- Keep nothing important in them. Stop a VM when you finish, because each holds 6 to 8 GiB of memory.
+
 ## Shell tools and resource use
 
 - Use `rg` for text search, `rg --files` or `fd` to find files, `jq` for JSON, and Mike Farah's `yq` for YAML. Use the same toolbox for other tasks: `eza` for browsing trees, `bat` for human-readable file views, `delta` for human-readable Git diffs, and `fzf` or `zoxide` for interactive navigation.

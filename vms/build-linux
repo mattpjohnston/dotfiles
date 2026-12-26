@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Build linux-vm from Ubuntu's cloud image. Refuses to replace an existing VM.
+set -euo pipefail
+
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+dir=/var/lib/libvirt/images/linux-vm
+mac=52:54:00:76:6d:10
+ip=192.168.122.10
+image=ubuntu-26.04-server-cloudimg-amd64.img
+url=https://cloud-images.ubuntu.com/releases/26.04/release
+key=${VM_SSH_KEY:-$HOME/.ssh/vm_ed25519.pub}
+# shellcheck disable=SC2032,SC2033 # sudo runs the real virsh
+virsh() { sudo -n virsh -q -c qemu:///system "$@"; }
+
+if virsh dominfo linux-vm >/dev/null 2>&1; then
+  echo "linux-vm already exists. Remove it first: sudo virsh undefine linux-vm" >&2
+  exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+curl -fsSL --output-dir "$work" -O "$url/$image" -O "$url/SHA256SUMS"
+(cd "$work" && grep " \*$image\$" SHA256SUMS | sha256sum -c -)
+sed "s|@SSH_KEY@|$(cat "$key")|" "$here/linux-user-data.yaml" >"$work/user-data"
+
+sudo -n mkdir -p "$dir"
+sudo -n qemu-img convert -O qcow2 "$work/$image" "$dir/base.qcow2"
+sudo -n qemu-img resize -q "$dir/base.qcow2" 60G
+
+if [[ "$(virsh net-dumpxml default)" != *"$mac"* ]]; then
+  virsh net-update default add ip-dhcp-host \
+    "<host mac='$mac' name='linux-vm' ip='$ip'/>" --live --config
+fi
+
+# The first boot installs everything, then powers off. That disk is the base.
+sudo -n virt-install --connect qemu:///system --name linux-vm --import \
+  --osinfo detect=on,name=ubuntu25.10 \
+  --vcpus 4 --memory 6144 --cpu host-passthrough \
+  --memballoon model=virtio,freePageReporting=on \
+  --disk "path=$dir/base.qcow2,format=qcow2,bus=virtio,discard=unmap" \
+  --network "network=default,model=virtio,mac=$mac" \
+  --graphics vnc,listen=127.0.0.1 --video virtio \
+  --cloud-init "user-data=$work/user-data" --noautoconsole --noreboot
+
+deadline=$((SECONDS + 1800))
+until [ "$(virsh domstate linux-vm | head -n 1)" = "shut off" ]; do
+  ((SECONDS < deadline)) || { echo "first boot did not finish in 30 minutes" >&2; exit 1; }
+  sleep 3
+done
+[[ "$(sudo -n virt-ls -a "$dir/base.qcow2" /etc)" == *linux-vm-ready* ]] ||
+  { echo "first boot failed; see: sudo virt-cat -a $dir/base.qcow2 /var/log/cloud-init-output.log" >&2; exit 1; }
+
+sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qcow2"
+sudo -n virt-xml linux-vm --connect qemu:///system --edit target=vda --disk "path=$dir/disk.qcow2"
+echo "linux-vm is built. Connect with: ssh linux-vm"

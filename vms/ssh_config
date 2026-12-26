@@ -1,0 +1,10 @@
+Host linux-vm windows-vm
+    User agent
+    IdentityFile ~/.ssh/vm_ed25519
+    IdentitiesOnly yes
+    IdentityAgent none
+    UserKnownHostsFile ~/.ssh/known_hosts.vms
+    StrictHostKeyChecking accept-new
+    # The Windows SSH server predates post-quantum key exchange and would warn every time.
+    LogLevel ERROR
+    ProxyCommand ~/.local/bin/vm proxy %n
