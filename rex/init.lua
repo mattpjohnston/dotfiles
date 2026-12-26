@@ -56,7 +56,7 @@ end
 
 -- Session Resume trust rules require Rex 1.0.2+ (rex.set / rex.match).
 if type(rex.set) == "function" then
-  local trusted_dirs = { "~/Code", "~/repos" }
+  local trusted_dirs = { "~" }
   rex.set("resume.trust.claude.dir", trusted_dirs)
   rex.set("resume.trust.codex.dir", trusted_dirs)
   rex.set("resume.trust.pi.dir", trusted_dirs)

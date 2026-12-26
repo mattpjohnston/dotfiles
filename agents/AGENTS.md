@@ -21,6 +21,7 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Check available tools, skills, CLIs, and local files before claiming you cannot do or verify something. If the obvious path fails, try another reasonable, permitted approach.
 - Take safe, reversible steps within scope without handing the task back. Distinguish "not checked", "attempted and failed", "requires permission", and "not possible".
 - When a step needs a real TTY, live browser, 2FA tap, or other human input that a non-interactive shell cannot finish, do not hand the whole task back. Use an available local tool (such as a Rex pane via the `rex` skill, a live browser session, or a native CLI) to bring only that human step to the user, wait for it, and finish the rest yourself.
+- On my personal machines (my Macs and `ws`), agents are pre-authorized to use `agent-desktop --headed` and `agent-browser --headed` (including briefly focusing windows, moving the pointer, and sending keys) whenever headless mode fails or is blocked, without stopping to ask first. Still ask before `close-app --force` (unsaved work) or destructive/irreversible actions.
 - When blocked, state what you tried, the concrete error or missing capability, and the smallest action needed to proceed, while completing any unblocked work.
 - On the local Fedora workstation, install missing CLIs, compilers, solvers, or libraries additively (`sudo dnf install -y`, `brew`, `uv`, `cargo`, or source build) rather than working around their absence. Do not run global `dnf upgrade`, remove shared system libraries, or alter sibling run directories, and keep Python project dependencies isolated in each repo's `.venv` via `uv`.
 - When asked to copy text to the user's clipboard inside Rex and a remote client is attached (`rex client ls`), emit `OSC 52` inside a transient non-focus-stealing Rex PTY (`rex run --focus=false --wait -- sh -c 'printf "\033]52;c;%s\007" "$1"; sleep 0.5' _ "$B64"`) alongside local `wl-copy` (redirecting `wl-copy` stdout/stderr to `/dev/null` and verifying with `wl-paste -n`).
@@ -102,7 +103,7 @@ Domain-specific implementation guidance lives in `~/.agents/skills/` (`frontend-
 
 ## Conditional references
 
-- Read `~/.agents/private.md` when it exists before product, website, design, vision or roadmap work, and before writing anything people will read for one of my projects. It is local only: never copy its contents into a repo, issue or pull request.
+- Read `~/.agents/private.md` at session start when it exists. It is local only: never copy its contents into a repo, issue or pull request.
 - Read `~/.agents/routing.md` only for delegation, model routing/allowance decisions, or explicit `pstack` use.
 - Read `~/.agents/runtime/pi.md` for Pi-specific delegation, continuation, image, or browser details, and `~/.agents/runtime/opencode.md` for OpenCode agent roles.
 - Use `pstack` only when a task specifically needs one of its methods; `~/repos/dotfiles/scripts/sync-pstack` is its upstream updater.
