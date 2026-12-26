@@ -7,6 +7,7 @@ Reads local prompt histories and GitHub. Prints locally and sends nothing else a
 import argparse
 import datetime as dt
 import json
+import os
 import random
 import re
 import subprocess
@@ -22,7 +23,7 @@ HISTORIES = {
 AGENT_WRITTEN = re.compile(
     r"read.?only|follow-up review|independent|worktree|\bUTC\b"
     r"|^(/plan|final|last|very|review|re-review|verify|read|you are|perform|targeted|#)",
-    re.I,
+    re.IGNORECASE,
 )
 CLIENT_COMMAND = re.compile(r"^/(model|exit|login|usage|effort|clear|compact)\b")
 MAX_TYPED = 1500
@@ -41,7 +42,8 @@ def seconds(value):
 
 
 def pi_prompts(home, since):
-    for path in (home / ".pi/agent/sessions").rglob("*.jsonl"):
+    agent_dir = Path(os.environ.get("PI_CODING_AGENT_DIR") or home / ".pi/agent")
+    for path in (agent_dir / "sessions").rglob("*.jsonl"):
         if path.stat().st_mtime < since:
             continue
         for row in rows(path):
@@ -49,7 +51,7 @@ def pi_prompts(home, since):
             if not isinstance(message, dict) or message.get("role") != "user":
                 continue
             try:
-                at = dt.datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00"))
+                at = dt.datetime.fromisoformat(row["timestamp"])
             except (KeyError, ValueError, AttributeError):
                 continue
             content = message.get("content")
@@ -89,7 +91,7 @@ number title url additions deletions repository{nameWithOwner}}}}}"""
 
 
 def merged_prs(since):
-    stamp = dt.datetime.fromtimestamp(since, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = dt.datetime.fromtimestamp(since, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     found, cursor = [], None
     while True:
         command = ["gh", "api", "graphql", "-f", f"query={QUERY}",
@@ -140,9 +142,9 @@ def main():
     parser.add_argument("--sample", type=int, default=3, help="PRs to suggest reading (default: 3)")
     parser.add_argument("--json", action="store_true", help="print JSON")
     args = parser.parse_args()
-    if args.days <= 0 or args.sample < 0:
-        parser.error("--days must be above 0 and --sample can't be negative")
-    since = dt.datetime.now(dt.timezone.utc).timestamp() - args.days * 86400
+    if not 0 < args.days <= 3650 or args.sample < 0:
+        parser.error("--days must be above 0 and at most 3650, and --sample can't be negative")
+    since = dt.datetime.now(dt.UTC).timestamp() - args.days * 86400
     try:
         prs = merged_prs(since)
     except FileNotFoundError:

@@ -49,8 +49,9 @@ replace the repo's own instructions or prove that its CI ran.
 
 ## Daily check
 
-`agent-scorecard` lists yesterday's merged PRs, roughly how many messages you sent per PR,
-and a few PRs worth reading. Use `--days 7` for the week or `--json` for scripts. Message
+`agent-scorecard` counts the PRs you merged in the last 24 hours, estimates how many messages
+you sent per PR, and suggests a few PRs to read. `scripts/setup-agents` links it into
+`~/.local/bin`. Use `--days 7` for the week or `--json` for scripts. Message
 counts are estimates because agents also type into sessions on this machine. Test it with
 `python3 scripts/test-agent-scorecard.py`.
 

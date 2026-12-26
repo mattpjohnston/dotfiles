@@ -31,7 +31,8 @@ class Scorecard(unittest.TestCase):
             gh.write_text("#!/bin/sh\n" + ("echo no login >&2; exit 1\n" if gh_fails else 'cat "$HOME/reply.json"\n'))
             gh.chmod(gh.stat().st_mode | stat.S_IXUSR)
             env = {**os.environ, "HOME": tmp, "PATH": f"{tmp}:{os.environ['PATH']}"}
-            return subprocess.run([SCRIPT, *args], env=env, capture_output=True, text=True)
+            env.pop("PI_CODING_AGENT_DIR", None)
+            return subprocess.run([SCRIPT, *args], env=env, capture_output=True, text=True, check=False)
 
     def test_counts_only_recent_typed_messages(self):
         now = time.time()
@@ -47,6 +48,12 @@ class Scorecard(unittest.TestCase):
         out = self.run_card([], [(time.time(), "approved")])
         self.assertEqual(out.returncode, 0)
         self.assertIn("n/a", out.stdout)
+
+    def test_unusable_day_counts_are_rejected(self):
+        for days in ("0", "nan", "inf", "10000000"):
+            out = self.run_card([], [], "--days", days)
+            self.assertEqual(out.returncode, 2, days)
+            self.assertIn("--days must be", out.stderr)
 
     def test_github_failure_is_reported(self):
         out = self.run_card([], [], gh_fails=True)
