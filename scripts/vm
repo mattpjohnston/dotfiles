@@ -33,7 +33,8 @@ select_vm() {
 state() { virsh domstate "$name" | head -n 1; }
 
 start() {
-  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$name.lock"
+  # One lock for both VMs, so two starts cannot claim the same free memory.
+  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/vm-start.lock"
   flock 9
   case "$(state)" in
     running) ;;
@@ -42,8 +43,11 @@ start() {
       local need have
       need=$(virsh dominfo "$name" | awk '/^Max memory/ {print $3}')
       have=$(awk '/^MemAvailable/ {print $2}' /proc/meminfo)
+      # A running VM may still grow to its full size, so that memory is spoken for.
+      have=$((have - $(virsh domstats --state --balloon --list-running |
+        awk -F= '/balloon.maximum/ {max += $2} /balloon.rss/ {rss += $2} END {print (max > rss) ? max - rss : 0}')))
       ((have > need + 1048576)) ||
-        die "$name needs $((need / 1048576)) GiB plus 1 GiB spare; only $((have / 1048576)) GiB is available. Stop the other VM or a build first."
+        die "$name needs $((need / 1048576)) GiB plus 1 GiB spare; only $((have > 0 ? have / 1048576 : 0)) GiB is free to use. Stop the other VM or a build first."
       virsh start "$name" >&2
       ;;
     *) die "$name is $(state); run: vm stop $name" ;;

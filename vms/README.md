@@ -23,7 +23,11 @@ sudo virsh undefine linux-vm
 
 ## Rebuild Windows
 
-This isn't automated. Install Windows from the ISO in `windows-vm/media`, then run `windows-setup.cmd` as an administrator from a disc that also holds `windows-setup.ps1` (as `setup.ps1`, with `@SSH_KEY@` filled in) and `virtio-win-guest-tools.exe`. Shut down, then save `disk.qcow2`, `nvram.qcow2` and the `/var/lib/libvirt/swtpm/<uuid>` directory as `base.qcow2`, `base-nvram.qcow2` and `base-tpm`.
+This isn't automated. Install Windows from the ISO in `windows-vm/media`, then run `windows-setup.cmd` as an administrator from a disc that also holds `windows-setup.ps1` (as `setup.ps1`, with `@SSH_KEY@` filled in) and `virtio-win-guest-tools.exe`. Shut down, then:
+
+1. Run `qemu-img convert -O qcow2 disk.qcow2 new-base.qcow2` and rename the result to `base.qcow2`. A plain copy of `disk.qcow2` would still point at the old base.
+2. Copy `nvram.qcow2` to `base-nvram.qcow2`, and the `/var/lib/libvirt/swtpm/<uuid>` directory to `base-tpm`.
+3. Run `vm reset windows` and `ssh-keygen -R windows-vm -f ~/.ssh/known_hosts.vms`.
 
 `windows-vm/clean-install-20261219` is an untouched install with none of these changes.
 

@@ -17,8 +17,19 @@ if virsh dominfo linux-vm >/dev/null 2>&1; then
   exit 1
 fi
 
+ssh-keygen -l -f "$key" >/dev/null || { echo "no usable public key at $key" >&2; exit 1; }
+
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+built=
+cleanup() {
+  rm -rf "$work"
+  # A half-built VM would boot from its own base image, so never leave one.
+  if [ -z "$built" ]; then
+    virsh destroy linux-vm >/dev/null 2>&1 || true
+    virsh undefine linux-vm >/dev/null 2>&1 || true
+  fi
+}
+trap cleanup EXIT
 curl -fsSL --output-dir "$work" -O "$url/$image" -O "$url/SHA256SUMS"
 (cd "$work" && grep " \*$image\$" SHA256SUMS | sha256sum -c -)
 sed "s|@SSH_KEY@|$(cat "$key")|" "$here/linux-user-data.yaml" >"$work/user-data"
@@ -52,4 +63,7 @@ done
 
 sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qcow2"
 sudo -n virt-xml linux-vm --connect qemu:///system --edit target=vda --disk "path=$dir/disk.qcow2"
+built=1
+# The rebuilt VM has a new host key.
+[ ! -f ~/.ssh/known_hosts.vms ] || ssh-keygen -q -R linux-vm -f ~/.ssh/known_hosts.vms >/dev/null 2>&1 || true
 echo "linux-vm is built. Connect with: ssh linux-vm"
