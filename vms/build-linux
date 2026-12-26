@@ -22,7 +22,7 @@ fi
 ssh-keygen -l -f "$key" >/dev/null || { echo "no usable public key at $key" >&2; exit 1; }
 
 work=$(mktemp -d)
-created= built=
+created='' built=''
 cleanup() {
   rm -rf "$work"
   # A half-built VM would boot from its own base image, so never leave one.
