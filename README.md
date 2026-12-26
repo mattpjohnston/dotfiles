@@ -47,6 +47,14 @@ links `project-check` into `~/.local/bin`. Run `project-check --plan` in a repo.
 Review the commands before using `project-check --run`. The plan does not
 replace the repo's own instructions or prove that its CI ran.
 
+## Daily check
+
+`agent-scorecard` counts the PRs you merged in the last 24 hours, estimates how many messages
+you sent per PR, and suggests a few PRs to read. `scripts/setup-agents` links it into
+`~/.local/bin`. Use `--days 7` for the week or `--json` for scripts. Message
+counts are estimates because agents also type into sessions on this machine. Test it with
+`python3 scripts/test-agent-scorecard.py`.
+
 ## Tools
 
 Install [Homebrew](https://brew.sh), then the shared packages and the editor tools:

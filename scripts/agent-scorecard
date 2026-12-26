@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Show merged PRs, how often agents needed steering, and a few PRs worth reading.
+
+Reads local prompt histories and GitHub. Prints locally and sends nothing else anywhere.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import random
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HISTORIES = {
+    "claude": (".claude/history.jsonl", "timestamp", "display"),
+    "antigravity": (".gemini/antigravity-cli/history.jsonl", "timestamp", "display"),
+    "codex": (".codex/history.jsonl", "ts", "text"),
+}
+# Agents type into each other's sessions, so history alone can't say who wrote a prompt.
+AGENT_WRITTEN = re.compile(
+    r"read.?only|follow-up review|independent|worktree|\bUTC\b"
+    r"|^(/plan|final|last|very|review|re-review|verify|read|you are|perform|targeted|#)",
+    re.IGNORECASE,
+)
+CLIENT_COMMAND = re.compile(r"^/(model|exit|login|usage|effort|clear|compact)\b")
+MAX_TYPED = 1500
+LARGE = 1000
+
+
+def is_steering(text):
+    text = " ".join(text.split())
+    return bool(text) and len(text) <= MAX_TYPED and not (
+        AGENT_WRITTEN.search(text) or CLIENT_COMMAND.search(text)
+    )
+
+
+def seconds(value):
+    return value / 1000 if value > 1e11 else value
+
+
+def pi_prompts(home, since):
+    agent_dir = Path(os.environ.get("PI_CODING_AGENT_DIR") or home / ".pi/agent")
+    for path in (agent_dir / "sessions").rglob("*.jsonl"):
+        if path.stat().st_mtime < since:
+            continue
+        for row in rows(path):
+            message = row.get("message")
+            if not isinstance(message, dict) or message.get("role") != "user":
+                continue
+            try:
+                at = dt.datetime.fromisoformat(row["timestamp"])
+            except (KeyError, ValueError, AttributeError):
+                continue
+            content = message.get("content")
+            if isinstance(content, list):
+                content = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
+            if at.timestamp() >= since and isinstance(content, str):
+                yield content
+
+
+def rows(path):
+    with path.open(errors="replace") as lines:
+        for line in lines:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                yield row
+
+
+def steering_counts(home, since):
+    counts = {}
+    for client, (name, time_key, text_key) in HISTORIES.items():
+        path = home / name
+        if path.exists():
+            counts[client] = sum(
+                seconds(row.get(time_key) or 0) >= since and is_steering(row.get(text_key) or "")
+                for row in rows(path)
+            )
+    counts["pi"] = sum(is_steering(text) for text in pi_prompts(home, since))
+    return counts
+
+
+QUERY = """query($q:String!,$c:String){search(query:$q,type:ISSUE,first:100,after:$c){
+pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
+number title url additions deletions repository{nameWithOwner}}}}}"""
+
+
+def merged_prs(since):
+    stamp = dt.datetime.fromtimestamp(since, dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    found, cursor = [], None
+    while True:
+        command = ["gh", "api", "graphql", "-f", f"query={QUERY}",
+                   "-f", f"q=author:@me is:pr is:merged merged:>={stamp}"]
+        if cursor:
+            command += ["-f", f"c={cursor}"]
+        reply = json.loads(subprocess.run(command, check=True, capture_output=True, text=True).stdout)
+        page = reply["data"]["search"]
+        found += page["nodes"]
+        if not page["pageInfo"]["hasNextPage"]:
+            return found
+        cursor = page["pageInfo"]["endCursor"]
+
+
+def size(pr):
+    return pr["additions"] + pr["deletions"]
+
+
+def pick(prs, count):
+    """The largest PR, then a random sample of the rest."""
+    ordered = sorted(prs, key=size, reverse=True)
+    rest = ordered[1:]
+    return ordered[: min(1, count)] + random.sample(rest, min(max(count - 1, 0), len(rest)))
+
+
+def summarise(prs, counts, sample):
+    messages = sum(counts.values())
+    titles = [pr["title"].lower() for pr in prs]
+    return {
+        "merged": len(prs),
+        "steering_messages": messages,
+        "steering_by_client": counts,
+        "messages_per_merged_pr": round(messages / len(prs), 2) if prs else None,
+        "fix_prs": sum(bool(re.match(r"(fix|hotfix)\b", title)) for title in titles),
+        "reverts": sum("revert" in title for title in titles),
+        "large_prs": sum(size(pr) > LARGE for pr in prs),
+        "read_these": [
+            {"repo": pr["repository"]["nameWithOwner"], "number": pr["number"],
+             "title": pr["title"], "lines": size(pr), "url": pr["url"]}
+            for pr in pick(prs, sample)
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--days", type=float, default=1, help="how far back to look (default: 1)")
+    parser.add_argument("--sample", type=int, default=3, help="PRs to suggest reading (default: 3)")
+    parser.add_argument("--json", action="store_true", help="print JSON")
+    args = parser.parse_args()
+    if not 0 < args.days <= 3650 or args.sample < 0:
+        parser.error("--days must be above 0 and at most 3650, and --sample can't be negative")
+    since = dt.datetime.now(dt.UTC).timestamp() - args.days * 86400
+    try:
+        prs = merged_prs(since)
+    except FileNotFoundError:
+        sys.exit("agent-scorecard: gh isn't installed")
+    except subprocess.CalledProcessError as error:
+        sys.exit(f"agent-scorecard: GitHub query failed: {error.stderr.strip()}")
+    result = summarise(prs, steering_counts(Path.home(), since), args.sample)
+    if args.json:
+        print(json.dumps(result, indent=2))
+        return
+    ratio = result["messages_per_merged_pr"]
+    print(f"Merged PRs          {result['merged']}")
+    print(f"Your messages       about {result['steering_messages']}")
+    print(f"Messages per PR     {'n/a' if ratio is None else ratio}")
+    print(f"Fix PRs / reverts   {result['fix_prs']} / {result['reverts']}")
+    print(f"Over {LARGE:,} lines    {result['large_prs']}")
+    if result["read_these"]:
+        print("\nWorth reading")
+        for pr in result["read_these"]:
+            print(f"  {pr['title']} ({pr['lines']:,} lines)\n    {pr['url']}")
+
+
+if __name__ == "__main__":
+    main()
