@@ -12,6 +12,8 @@ key=${VM_SSH_KEY:-$HOME/.ssh/vm_ed25519.pub}
 # shellcheck disable=SC2032,SC2033 # sudo runs the real virsh
 virsh() { sudo -n virsh -q -c qemu:///system "$@"; }
 
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/vm-build.lock"
+flock -n 9 || { echo "another build is running" >&2; exit 1; }
 if virsh dominfo linux-vm >/dev/null 2>&1; then
   echo "linux-vm already exists. Remove it first: sudo virsh undefine linux-vm" >&2
   exit 1
@@ -20,11 +22,11 @@ fi
 ssh-keygen -l -f "$key" >/dev/null || { echo "no usable public key at $key" >&2; exit 1; }
 
 work=$(mktemp -d)
-built=
+created= built=
 cleanup() {
   rm -rf "$work"
   # A half-built VM would boot from its own base image, so never leave one.
-  if [ -z "$built" ]; then
+  if [ -n "$created" ] && [ -z "$built" ]; then
     virsh destroy linux-vm >/dev/null 2>&1 || true
     virsh undefine linux-vm >/dev/null 2>&1 || true
   fi
@@ -44,6 +46,7 @@ if [[ "$(virsh net-dumpxml default)" != *"$mac"* ]]; then
 fi
 
 # The first boot installs everything, then powers off. That disk is the base.
+created=1
 sudo -n virt-install --connect qemu:///system --name linux-vm --import \
   --osinfo detect=on,name=ubuntu25.10 \
   --vcpus 4 --memory 6144 --cpu host-passthrough \
@@ -65,5 +68,5 @@ sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qco
 sudo -n virt-xml linux-vm --connect qemu:///system --edit target=vda --disk "path=$dir/disk.qcow2"
 built=1
 # The rebuilt VM has a new host key.
-[ ! -f ~/.ssh/known_hosts.vms ] || ssh-keygen -q -R linux-vm -f ~/.ssh/known_hosts.vms >/dev/null 2>&1 || true
+[ ! -f ~/.ssh/known_hosts.vms ] || ssh-keygen -q -R linux-vm -f ~/.ssh/known_hosts.vms
 echo "linux-vm is built. Connect with: ssh linux-vm"
