@@ -40,15 +40,17 @@ start() {
     running) ;;
     "shut off")
       # Overcommitting memory has frozen this desktop before, so fail instead.
-      local need have claimed
+      # 1 GiB spare was not enough: on 2026-12-27 windows-vm passed the check and
+      # builds already running used up the rest, freezing ws for over 7 minutes.
+      local need have claimed spare=4
       need=$(virsh dominfo "$name" | awk '/^Max memory/ {print $3}')
       # A running VM may still grow to its full size, so that memory is spoken for.
       # Read it before free memory: a VM growing in between then only makes this stricter.
       claimed=$(virsh domstats --state --balloon --list-running |
         awk -F= '/balloon.maximum/ {max += $2} /balloon.rss/ {rss += $2} END {print (max > rss) ? max - rss : 0}')
       have=$(($(awk '/^MemAvailable/ {print $2}' /proc/meminfo) - claimed))
-      ((have > need + 1048576)) ||
-        die "$name needs $((need / 1048576)) GiB plus 1 GiB spare; only $((have > 0 ? have / 1048576 : 0)) GiB is free to use. Stop the other VM or a build first."
+      ((have > need + spare * 1048576)) ||
+        die "$name needs $((need / 1048576)) GiB plus $spare GiB spare; only $((have > 0 ? have / 1048576 : 0)) GiB is free to use. Stop the other VM or a build first."
       virsh start "$name" >&2
       ;;
     *) die "$name is $(state); run: vm stop $name" ;;
