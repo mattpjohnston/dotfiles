@@ -4,6 +4,8 @@
 # shellcheck disable=SC2016
 set -euo pipefail
 launcher="$(dirname "$0")/bg-compute"
+# Ask for little, so these short jobs do not queue behind real builds.
+export CEDE_NEED_MIB=1
 state=$(mktemp -d)
 trap 'rm -rf -- "$state"' EXIT
 rc=0
@@ -54,7 +56,8 @@ description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: 
 
 # A plain request goes through Cede when it is running and not draining.
 if systemctl --user is-active --quiet cede.service && [[ ! -e "$XDG_RUNTIME_DIR/cede-drain" ]]; then
-  [[ $("$launcher" cat /proc/self/cgroup) == */cede-*.scope ]]
+  # Ask from app.slice, so this holds for a caller with a memory limit too.
+  [[ $(env -u XDG_STATE_HOME systemd-run --user --quiet --scope --slice=app.slice bash -c '"$1" cat /proc/self/cgroup; exit' _ "$launcher") == */cede-*.scope ]]
 fi
 
 # Requests that Cede would refuse still run, inside compute.slice.
