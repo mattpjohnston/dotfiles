@@ -10,7 +10,7 @@ Apply to the change at hand; repo instructions win.
 ## Deadlines, retries, and backpressure
 
 - Bound every outbound call (connect, headers, and body read) within the operation's overall deadline. Propagate cancellation and bound inbound payload sizes, response sizes, worker concurrency, and queue batches so slow dependencies cannot exhaust memory or sockets.
-- Do not retry inside interactive requests. Move retryable work to a queue with bounded attempts, exponential backoff with full jitter, and a terminal failure path (dead-letter or explicit failed state).
+- Do not retry inside interactive requests. Move retryable work to a queue or durable workflow with bounded attempts, exponential backoff and a terminal failure path (dead-letter or explicit failed state). Use full jitter when the application controls retry timing.
 - Check SDK and platform defaults first so exactly one layer owns retries (stacked retries cause retry storms). Retry only transient failures on safe or idempotent operations with a stable idempotency key across attempts, honor `Retry-After` on 429 or 503, and never retry non-429 4xx client errors.
 - Use monotonic clocks for elapsed durations and timeouts; never rely on wall-clock alignment across hosts or event arrival order for correctness.
 
@@ -30,7 +30,8 @@ Apply to the change at hand; repo instructions win.
 
 - Use explicit result types for expected failures where the language or repo supports them; reserve exceptions for unexpected faults and preserve original causes.
 - Translate failures to safe HTTP status and bodies at the boundary (no tokens, stack traces, or raw upstream bodies). Emit one wide structured JSON event at the handling boundary with operation, correlation ID, duration, status, and safe error class rather than scattered debug prints.
-- Do not add DI containers, universal transport wrappers, or circuit breakers without an observed need. On long-lived processes, stop accepting work before draining; on Workers, use supported request, `waitUntil`, or Queue lifetimes.
+- When diagnosing a request across services, prefer OpenTelemetry for distributed tracing. Propagate trace context across trusted calls and messages, keep sensitive data out of spans and baggage, and verify that a failed request can be followed across the boundary.
+- Do not add DI containers, universal transport wrappers, or circuit breakers without an observed need. On long-lived processes, stop accepting work before draining. On Workers, respect the lifetime of the request, `waitUntil`, Queue consumer or Workflow step.
 
 ## Verification
 
