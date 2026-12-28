@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+CTL="$ROOT/scripts/gh-runner-ctl"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+mkdir -p "$tmp/bin" "$tmp/state" "$tmp/work" "$tmp/units"
+
+# Fake gh CLI returning private=false for public repos and private=true for private repos.
+cat >"$tmp/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $1 == "api" && $2 == "/repos/acme/public-repo" ]]; then
+  echo "false"
+  exit 0
+fi
+if [[ $1 == "api" && $2 == "/repos/acme/private-repo" ]]; then
+  echo "true"
+  exit 0
+fi
+echo "unexpected gh call: $*" >&2
+exit 1
+EOF
+chmod +x "$tmp/bin/gh"
+
+export PATH="$tmp/bin:$PATH"
+export GH_RUNNER_STATE_ROOT="$tmp/state"
+export GH_RUNNER_WORK_ROOT="$tmp/work"
+export GH_RUNNER_UNIT_DIR="$tmp/units"
+
+# 1. Invalid repo slug must be rejected.
+if "$CTL" add "not-a-valid-repo" 2>"$tmp/err1"; then
+  echo "FAIL: invalid repo slug should have failed" >&2
+  exit 1
+fi
+grep -q "invalid repo slug" "$tmp/err1"
+
+# 2. Public repo must be rejected fail-closed.
+if "$CTL" add "acme/public-repo" 2>"$tmp/err2"; then
+  echo "FAIL: public repo should have been refused" >&2
+  exit 1
+fi
+grep -q "refusing to register self-hosted runner on public repo" "$tmp/err2"
+
+# 3. install-hooks creates hooks and systemd template in compute.slice.
+"$CTL" install-hooks
+test -x "$tmp/state/hooks/job-started.sh"
+test -x "$tmp/state/hooks/job-completed.sh"
+grep -q "Slice=compute.slice" "$tmp/units/gh-runner@.service"
+grep -q "Nice=19" "$tmp/units/gh-runner@.service"
+grep -q "ACTIONS_RUNNER_HOOK_JOB_STARTED=" "$tmp/units/gh-runner@.service"
+
+# 4. Job lock acquires, reaps dead PIDs, and releases cleanly.
+mkdir -p "$tmp/work/job.lock.d"
+printf '999999999 acme/stale 1\n' >"$tmp/work/job.lock.d/owner"
+
+sleep 30 &
+holder_pid=$!
+trap 'kill "$holder_pid" 2>/dev/null || true; rm -rf "$tmp"' EXIT
+
+GH_RUNNER_LOCK_PID="$holder_pid" GITHUB_REPOSITORY="acme/private-repo" GITHUB_RUN_ID="42" \
+  "$tmp/state/hooks/job-started.sh"
+grep -q "^${holder_pid} acme/private-repo 42$" "$tmp/work/job.lock.d/owner"
+
+# Different PID must not release another live holder's lock.
+GH_RUNNER_LOCK_PID="1" "$tmp/state/hooks/job-completed.sh"
+test -d "$tmp/work/job.lock.d"
+
+# Matching PID releases the lock cleanly.
+GH_RUNNER_LOCK_PID="$holder_pid" "$tmp/state/hooks/job-completed.sh"
+test ! -e "$tmp/work/job.lock.d"
+
+kill "$holder_pid" 2>/dev/null || true
+wait "$holder_pid" 2>/dev/null || true
+echo "PASS: gh-runner-ctl tests"

@@ -31,11 +31,15 @@ jobs:
             scripts/bg-compute \
             scripts/compute-rustc \
             scripts/compute-workspace \
+            scripts/gh-runner-ctl \
             scripts/setup-agents \
             scripts/setup-editor-tools \
             scripts/sync-pstack \
             scripts/test-bg-compute \
+            scripts/test-gh-runner-ctl \
             scripts/update-tools
+      - name: Run gh-runner-ctl tests
+        run: bash scripts/test-gh-runner-ctl
       - name: Run lint-test-layout tests
         run: node --test scripts/test-lint-test-layout.mjs
       - name: Run update-tools tests
