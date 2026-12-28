@@ -33,9 +33,13 @@ fi
 # Cede queues the job when memory is short, pauses it if the PC stalls, and stops
 # it if this client goes away. Half of past jobs peaked under 434 MiB. Set
 # CEDE_NEED_MIB for a job known to need much more.
-# Cede refuses some requests before it starts anything. Send those down the direct
-# path below, which compute.slice still limits.
+# Cede runs jobs in cede.slice and counts the memory free on the whole PC. It
+# refuses some requests before it starts anything. Send those down the direct path
+# below, which compute.slice limits.
+# Create the cede-drain file before restarting Cede: new jobs then go direct while
+# the running ones finish, because a restart cuts off the clients of running jobs.
 cede_can_run() {
+  [[ ! -e "$XDG_RUNTIME_DIR/cede-drain" ]] || return 1
   systemctl --user is-active --quiet cede.service || return 1
   # A caller with its own state directory would look for a different service.
   [[ ${XDG_STATE_HOME:-$HOME/.local/state} == "$HOME/.local/state" ]] || return 1
@@ -47,7 +51,7 @@ cede_can_run() {
   local group limit value
   group=$(cut -d: -f3- /proc/self/cgroup)
   while [[ $group == /*/* ]]; do
-    if [[ $group != */compute.slice ]]; then
+    if [[ $group != */cede.slice ]]; then
       for limit in memory.max memory.high; do
         value=
         { read -r value <"/sys/fs/cgroup$group/$limit"; } 2>/dev/null || true
