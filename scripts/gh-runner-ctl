@@ -78,6 +78,10 @@ mkdir -p "$WORK_ROOT"
 # Walk up the process tree to find Runner.Worker so the lock stays bound to
 # the long-lived job worker process rather than this transient hook shell.
 find_worker_pid() {
+  if [[ -n ${GH_RUNNER_LOCK_PID:-} ]]; then
+    printf '%s\n' "$GH_RUNNER_LOCK_PID"
+    return 0
+  fi
   local pid="$$"
   local comm ppid
   while [[ -n $pid && $pid -gt 1 ]]; do
@@ -96,7 +100,7 @@ find_worker_pid() {
       break
     fi
   done
-  printf '%s\n' "${GH_RUNNER_LOCK_PID:-$PPID}"
+  printf '%s\n' "$PPID"
 }
 
 worker_pid=$(find_worker_pid)
@@ -144,6 +148,10 @@ WORK_ROOT="${GH_RUNNER_WORK_ROOT:-/var/tmp/gh-runners}"
 LOCK_DIR="$WORK_ROOT/job.lock.d"
 
 find_worker_pid() {
+  if [[ -n ${GH_RUNNER_LOCK_PID:-} ]]; then
+    printf '%s\n' "$GH_RUNNER_LOCK_PID"
+    return 0
+  fi
   local pid="$$"
   local comm ppid
   while [[ -n $pid && $pid -gt 1 ]]; do
@@ -162,7 +170,7 @@ find_worker_pid() {
       break
     fi
   done
-  printf '%s\n' "${GH_RUNNER_LOCK_PID:-$PPID}"
+  printf '%s\n' "$PPID"
 }
 
 worker_pid=$(find_worker_pid)
