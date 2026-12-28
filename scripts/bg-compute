@@ -30,4 +30,15 @@ if [[ ! $memory_max =~ ^[0-9]+$ ]]; then
   exit 1
 fi
 
+# Cede queues the job when memory is short, pauses it if the PC stalls, and stops
+# it if this client goes away. Half of past jobs peaked under 434 MiB. Set
+# CEDE_NEED_MIB for a job known to need much more.
+# An agentjob worker has a memory limit of its own, and Cede refuses to start a
+# job outside that limit, so those workers use the direct path below.
+own_limit=$(cat "/sys/fs/cgroup$(cut -d: -f3- /proc/self/cgroup)/memory.max" 2>/dev/null || echo unknown)
+if [[ $own_limit == max ]] && systemctl --user is-active --quiet cede.service; then
+  exec "$HOME/.local/bin/cede" run --service --stop-on-disconnect --wait 1h --need-mib "${CEDE_NEED_MIB:-512}" -- ionice -c 3 nice -n 19 "$HOME/.local/bin/compute-workspace" "$@"
+fi
+
+# compute.slice still limits a job that does not go through Cede.
 exec systemd-run --user --quiet --scope --slice=compute.slice --expand-environment=no --description=bg-compute -- ionice -c 3 nice -n 19 "$HOME/.local/bin/compute-workspace" "$@"

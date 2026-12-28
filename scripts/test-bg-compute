@@ -49,7 +49,8 @@ done
 
 # Arguments reach the command unexpanded, and stay out of the unit description.
 [[ $("$launcher" printf '%s' '${HOME} $$') == '${HOME} $$' ]]
-[[ $("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value') == bg-compute ]]
+description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value')
+[[ -n $description && $description != *"/proc/self/cgroup"* ]]
 
 # Terminating the launcher stops the command before its scratch directory goes.
 "$launcher" bash -c '
@@ -61,4 +62,4 @@ launcher_pid=$!
 timeout 6 bash -c 'until [[ -s "$1/term.path" ]]; do sleep .05; done' _ "$state"
 kill -TERM "$launcher_pid"
 wait "$launcher_pid" || true
-[[ -f "$state/term.clean" && ! -e $(<"$state/term.path") ]]
+timeout 6 bash -c 'until [[ -f "$1/term.clean" && ! -e $(<"$1/term.path") ]]; do sleep .05; done' _ "$state"
