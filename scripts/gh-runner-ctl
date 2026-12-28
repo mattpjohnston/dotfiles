@@ -229,7 +229,7 @@ ensure_tarball() {
   local url="https://github.com/actions/runner/releases/download/v${RUNNER_VERSION}/actions-runner-linux-x64-${RUNNER_VERSION}.tar.gz"
   mkdir -p "$cache_dir"
   if [[ ! -f $tarball ]]; then
-    printf 'Downloading actions-runner v%s...\n' "$RUNNER_VERSION"
+    printf 'Downloading actions-runner v%s...\n' "$RUNNER_VERSION" >&2
     curl -fsSL -o "${tarball}.tmp" "$url"
     mv "${tarball}.tmp" "$tarball"
   fi
@@ -314,7 +314,8 @@ show_status() {
     [[ -d $inst_dir ]] || continue
     slug=$(basename "$inst_dir")
     repo="${slug/__/\/}"
-    state=$(systemctl --user is-active "gh-runner@${slug}.service" 2>/dev/null || echo "inactive")
+    state=$(systemctl --user is-active "gh-runner@${slug}.service" 2>/dev/null || true)
+    state=${state:-inactive}
     pid=$(systemctl --user show "gh-runner@${slug}.service" -p MainPID --value 2>/dev/null || echo 0)
     if [[ $pid =~ ^[0-9]+$ && $pid -gt 0 && -r "/proc/$pid/status" ]]; then
       rss=$(awk '/^VmRSS:/ {printf "%.0f", $2/1024}' "/proc/$pid/status" 2>/dev/null || echo "-")
