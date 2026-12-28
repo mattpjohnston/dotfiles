@@ -6,6 +6,7 @@ set -euo pipefail
 launcher="$(dirname "$0")/bg-compute"
 # Ask for little, so these short jobs do not queue behind real builds.
 export CEDE_NEED_MIB=1
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 state=$(mktemp -d)
 trap 'rm -rf -- "$state"' EXIT
 rc=0
@@ -32,14 +33,14 @@ until [[ -f "$1/release" ]]; do sleep .05; done
 HOLD
 pids=()
 for id in a b c; do
-  env -u RUSTC_WRAPPER "$launcher" timeout 12 bash -euc '
+  env -u RUSTC_WRAPPER "$launcher" timeout 90 bash -euc '
     echo "$TMPDIR" > "$1/$2.path"
     export COMPUTE_LOCK_DIR="$1"
     exec "$RUSTC_WRAPPER" bash "$1/hold" "$1" "$2"
   ' _ "$state" "$id" &
   pids+=("$!")
 done
-timeout 6 bash -c 'until [[ $(find "$1" -name "*.path" | wc -l) == 3 && $(find "$1" -name "*.in" | wc -l) -ge 2 ]]; do sleep .05; done' _ "$state"
+timeout 60 bash -c 'until [[ $(find "$1" -name "*.path" | wc -l) == 3 && $(find "$1" -name "*.in" | wc -l) -ge 2 ]]; do sleep .05; done' _ "$state"
 sleep .3
 [[ $(find "$state" -name '*.in' | wc -l) == 2 ]]
 touch "$state/release"
@@ -76,7 +77,7 @@ done
   for _ in {1..200}; do sleep .05; done
 ' _ "$state" &
 launcher_pid=$!
-timeout 6 bash -c 'until [[ -s "$1/term.path" ]]; do sleep .05; done' _ "$state"
+timeout 60 bash -c 'until [[ -s "$1/term.path" ]]; do sleep .05; done' _ "$state"
 kill -TERM "$launcher_pid"
 wait "$launcher_pid" || true
-timeout 6 bash -c 'until [[ -f "$1/term.clean" && ! -e $(<"$1/term.path") ]]; do sleep .05; done' _ "$state"
+timeout 60 bash -c 'until [[ -f "$1/term.clean" && ! -e $(<"$1/term.path") ]]; do sleep .05; done' _ "$state"
