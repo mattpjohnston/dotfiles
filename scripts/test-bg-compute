@@ -49,7 +49,16 @@ done
 
 # Arguments reach the command unexpanded, and stay out of the unit description.
 [[ $("$launcher" printf '%s' '${HOME} $$') == '${HOME} $$' ]]
-[[ $("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value') == bg-compute ]]
+description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value')
+[[ $description == bg-compute || $description == *"/cede __enter-scope" ]]
+
+# Requests that Cede would refuse still run, inside compute.slice.
+[[ $(XDG_STATE_HOME="$state" "$launcher" cat /proc/self/cgroup) == */compute.slice/run-* ]]
+long=$(printf '%040000d' 0)
+[[ $("$launcher" bash -c 'printf "%s " "${#1}"; cat /proc/self/cgroup' _ "$long") == "40000 "*/compute.slice/run-* ]]
+for limit in MemoryHigh=2G MemoryMax=2G; do
+  [[ $(systemd-run --user --quiet --scope -p "$limit" bash -c '"$1" cat /proc/self/cgroup; exit' _ "$launcher") == */compute.slice/run-* ]]
+done
 
 # Terminating the launcher stops the command before its scratch directory goes.
 "$launcher" bash -c '
@@ -61,4 +70,4 @@ launcher_pid=$!
 timeout 6 bash -c 'until [[ -s "$1/term.path" ]]; do sleep .05; done' _ "$state"
 kill -TERM "$launcher_pid"
 wait "$launcher_pid" || true
-[[ -f "$state/term.clean" && ! -e $(<"$state/term.path") ]]
+timeout 6 bash -c 'until [[ -f "$1/term.clean" && ! -e $(<"$1/term.path") ]]; do sleep .05; done' _ "$state"
