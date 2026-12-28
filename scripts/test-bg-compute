@@ -8,7 +8,7 @@ state=$(mktemp -d)
 trap 'rm -rf -- "$state"' EXIT
 rc=0
 env -u CARGO_BUILD_JOBS -u RUSTC_WRAPPER "$launcher" bash -euc '
-  grep -q /compute.slice/ /proc/self/cgroup
+  grep -qE "/(cede|compute).slice/" /proc/self/cgroup
   [[ $TMPDIR == "$HOME/work/scratch/"* && $GOTMPDIR == "$TMPDIR" ]]
   [[ $(stat -c %a "$TMPDIR") == 700 && $(stat -f -c %T "$TMPDIR") != tmpfs ]]
   [[ $CARGO_BUILD_JOBS == 2 && -x $RUSTC_WRAPPER ]]
@@ -56,6 +56,7 @@ description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: 
 [[ $(XDG_STATE_HOME="$state" "$launcher" cat /proc/self/cgroup) == */compute.slice/run-* ]]
 long=$(printf '%040000d' 0)
 [[ $("$launcher" bash -c 'printf "%s " "${#1}"; cat /proc/self/cgroup' _ "$long") == "40000 "*/compute.slice/run-* ]]
+[[ $(systemd-run --user --quiet --scope --slice=compute.slice bash -c '"$1" cat /proc/self/cgroup; exit' _ "$launcher") == */compute.slice/run-* ]]
 for limit in MemoryHigh=2G MemoryMax=2G; do
   [[ $(systemd-run --user --quiet --scope -p "$limit" bash -c '"$1" cat /proc/self/cgroup; exit' _ "$launcher") == */compute.slice/run-* ]]
 done
