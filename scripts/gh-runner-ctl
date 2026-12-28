@@ -53,7 +53,7 @@ ensure_safe_dir() {
   if [[ -e $dir ]]; then
     [[ -d $dir && -O $dir ]] || die "unsafe directory ownership or type: $dir"
   else
-    mkdir -m 0700 -p "$dir"
+    mkdir -p "$dir"
   fi
   chmod 0700 "$dir"
 }
