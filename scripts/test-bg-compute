@@ -52,6 +52,11 @@ done
 description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: -f3 /proc/self/cgroup)")" -p Description --value')
 [[ $description == bg-compute || $description == *"/cede __enter-scope" ]]
 
+# A plain request goes through Cede when it is running and not draining.
+if systemctl --user is-active --quiet cede.service && [[ ! -e "$XDG_RUNTIME_DIR/cede-drain" ]]; then
+  [[ $("$launcher" cat /proc/self/cgroup) == */cede-*.scope ]]
+fi
+
 # Requests that Cede would refuse still run, inside compute.slice.
 [[ $(XDG_STATE_HOME="$state" "$launcher" cat /proc/self/cgroup) == */compute.slice/run-* ]]
 long=$(printf '%040000d' 0)
