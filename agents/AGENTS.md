@@ -84,6 +84,8 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 
 ## Verification
 
+- For rules that must hold across many inputs or event sequences, use property tests against the public API. Prefer fast-check in TypeScript, proptest in Rust, Hypothesis in Python and native fuzz tests in Go. Keep a small failing example as a regression. Run Go's seed corpus with `go test` and reserve longer fuzzing for explicit runs.
+- Include Knip in local and CI checks for TypeScript projects. Configure real entry points so it can identify unused files, exports and dependencies. In web apps, run `@axe-core/playwright` on representative screens and interactive states alongside manual keyboard and focus checks.
 - Name the observable failure first. Exercise the real user journey, but put each regression at the cheapest public boundary that catches it. Use fast table or property tests for pure rules, integration tests for storage and protocols, and real end-to-end journeys for wiring and high-risk flows. Don't repeat a whole journey for every input variant. Avoid private helper assertions and mocks of internal collaborators.
 - Honor the repo's `lint:test-layout` (or `lint-test-layout`) check when present. For bug fixes and changed user flows, add a black-box regression or E2E test when a practical local path exists; otherwise verify the closest observable behavior and disclose the coverage gap.
 - Run the repo's relevant checks (typecheck, lint, format, tests, build) for the scope of the change and report the exact commands and outcomes. Never claim a check passed without running it; report missing or blocked checks explicitly.
@@ -102,10 +104,11 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 ## Default stack and domain skills
 
 Choose the optimal cutting-edge stable language and framework for each layer rather than forcing one tool everywhere. Follow existing repository versions and scripts during unrelated work; schedule major stack upgrades as dedicated, verifiable changes and check official docs/registries for current stable APIs. Default stack across new and modernised projects:
-- **Infrastructure:** Cloudflare-native by default (Workers, D1, R2, KV, Queues, Durable Objects, `@cloudflare/vite-plugin`, `cf` CLI / Wrangler).
+- **Infrastructure:** Cloudflare-native by default (Workers, D1, R2, KV, `@cloudflare/vite-plugin`, `cf` CLI / Wrangler). Use Queues for independent jobs, Workflows for multi-step jobs that must resume after interruption, and Durable Objects for shared state that needs coordination per key.
 - **Static & content websites:** Astro on Cloudflare Workers.
 - **Interactive web applications:** Solid 2.0 (NOT SolidStart) or TanStack Start (Solid or React) on Cloudflare Workers.
 - **TypeScript APIs:** Hono on Cloudflare Workers.
+- **State management:** Use TanStack Query when server data needs client caching, invalidation or synchronization. Consider XState when nested or parallel transitions are complex enough to benefit from an explicit, visual state machine.
 - **JS/TS tooling & styling:** Vite 8+ (Rolldown), pnpm, strict TypeScript, type-aware oxlint and oxfmt (prefer over legacy ESLint/Webpack), Vitest, Playwright. Use modern native CSS (`@layer`, nesting, `light-dark()`, container queries, `oklch()`); if a styling framework is needed, prefer StyleX over Tailwind; zero runtime CSS-in-JS.
 - **Python (APIs, ML, scientific, grading, scripting):** Litestar for Python APIs; uv, ruff, ty, pytest.
 - **Systems, CLIs, TUIs, backends & native desktop:** Rust (Axum for HTTP backends, Tauri 2 + Solid 2.0 for cross-platform desktop apps/popovers, GPUI for native GPU desktop workspaces like Baro, Ratatui for TUIs), or static `CGO_ENABLED=0` Go where Go's stdlib/concurrency/control-plane ecosystem is the stronger fit.

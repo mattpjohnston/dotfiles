@@ -1,6 +1,6 @@
 ---
 name: ts-backend-craft
-description: Build, debug, test, and review TypeScript backend code on Cloudflare Workers, Hono, D1, R2, and Queues. Use for server handlers, bindings, validation, outbound HTTP, queues, logging, and Workers runtime tests.
+description: Build, debug, test, and review TypeScript backend code on Cloudflare Workers, Hono, D1, R2, Queues, Workflows and Durable Objects. Use for server handlers, bindings, validation, outbound HTTP, background jobs, logging and Workers runtime tests.
 ---
 
 # TypeScript backend craft
@@ -11,6 +11,7 @@ Apply to the change at hand; repo instructions win.
 
 - Greenfield services default to Cloudflare Workers and Hono (add D1, R2, or Queues only when needed; do not provision speculatively). Use TanStack Start server functions or routes for app-owned backend operations, and add Hono only for a distinct API.
 - Toolchain: pnpm, strict TypeScript, type-aware oxlint, oxfmt, Vitest, Playwright. Follow existing repo scripts and versions; use `cf` CLI or `wrangler` per project setup.
+- Default to native `async`/`await` and discriminated unions for expected failures. Consider Effect 4 when composing typed failures, coordinating concurrent work and cancellation, or managing resource lifetimes and dependencies would otherwise require substantial custom code. Keep it within the domain that benefits and follow existing Effect conventions where adopted.
 - Do not introduce Lambda, CDK, NestJS, Express, Axios, or AWS SDK conventions unless the project uses them.
 
 ## Type boundaries and Workers runtime traps
@@ -18,7 +19,8 @@ Apply to the change at hand; repo instructions win.
 - Generate binding types via `wrangler types` (or the repo's codegen script); never maintain a parallel hand-written `Env` interface.
 - Parse untrusted input (JSON, env, params, queue messages, webhooks) once at the boundary into narrow domain types using the repo's existing validation library. Model state with discriminated unions and `never` exhaustiveness checks, brand easily confused IDs where risk warrants it, and avoid `any`, double casts through `unknown`, and non-null assertions.
 - Keep request, user, and transaction state request-local. Module globals are shared across requests inside an isolate and do not coordinate across isolates.
-- Await, return, or attach every Promise to a supported lifetime (let type-aware `no-floating-promises` catch dropped work). Use `ctx.waitUntil` only for bounded best-effort tasks; put durable or retryable work in Queues with idempotent consumers and terminal failure handling.
+- Await, return, or attach every Promise to a supported lifetime (let type-aware `no-floating-promises` catch dropped work). Use `ctx.waitUntil` only for bounded best-effort tasks. Make Queue consumers idempotent and handle terminal failures.
+- In Cloudflare Workflows, give each durable step a stable name. Use the same operation key across retries of an external write. Test interruption after the write but before the step completes, and verify that replay preserves the result without duplicating the write.
 - Consume or explicitly cancel (`await res.body?.cancel()`) every outbound `fetch` response body so Workers isolates do not leak sockets. Stream large bodies, bound buffering, and never consume a `Request` or `Response` body twice.
 - Keep Hono handlers inline near routes with `app.route()` modules rather than indirection-heavy controller layers, and centralize safe boundary error mapping in `app.onError()`.
 
