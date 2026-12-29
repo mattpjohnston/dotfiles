@@ -11,7 +11,7 @@ state=$(mktemp -d)
 trap 'rm -rf -- "$state"' EXIT
 rc=0
 env -u CARGO_BUILD_JOBS -u RUSTC_WRAPPER "$launcher" bash -euc '
-  grep -qE "/(cede|compute).slice/" /proc/self/cgroup
+  grep -qE "/(cede|compute|[^/]+-cedejobs)[.]slice/" /proc/self/cgroup
   [[ $TMPDIR == "$HOME/work/scratch/"* && $GOTMPDIR == "$TMPDIR" ]]
   [[ $(stat -c %a "$TMPDIR") == 700 && $(stat -f -c %T "$TMPDIR") != tmpfs ]]
   [[ $CARGO_BUILD_JOBS == 2 && -x $RUSTC_WRAPPER ]]
@@ -59,6 +59,8 @@ description=$("$launcher" bash -c 'systemctl --user show "$(basename "$(cut -d: 
 if systemctl --user is-active --quiet cede.service && [[ ! -e "$XDG_RUNTIME_DIR/cede-drain" ]]; then
   # Ask from app.slice, so this holds for a caller with a memory limit too.
   [[ $(env -u XDG_STATE_HOME systemd-run --user --quiet --scope --slice=app.slice bash -c '"$1" cat /proc/self/cgroup; exit' _ "$launcher") == */cede-*.scope ]]
+  # A job that Cede started can ask Cede for another one.
+  [[ $(env -u XDG_STATE_HOME systemd-run --user --quiet --scope --slice=app.slice bash -c '"$1" "$1" cat /proc/self/cgroup; exit' _ "$launcher") == */cede-*.scope ]]
 fi
 
 # Requests that Cede would refuse still run, inside compute.slice.
