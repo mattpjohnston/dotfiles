@@ -1,8 +1,8 @@
 # Test VMs
 
-`linux-vm` (Ubuntu 26.04, Cloud Hypervisor, default 4 vCPUs / 4 GiB) and `windows-vm` (Windows 11 Pro, QEMU `q35` + OVMF Secure Boot + `swtpm`, default 4 vCPUs / 4 GiB, 1280×720 virtual display) run on `ws` through `gantryd` for agents to break. Each has an auto-signed-in `agent` user with admin rights. `scripts/vm` manages them; run `vm help`.
+`linux-vm` (Ubuntu 26.04, Cloud Hypervisor, default 4 vCPUs / 4 GiB) has an `agent` SSH account with guest `sudo`. `windows-vm` (Windows 11 Pro, QEMU `q35` + OVMF Secure Boot + `swtpm`, default 4 vCPUs / 4 GiB, 1280×720 virtual display) has an `agent` SSH account and a separate standard (non-administrator) auto-signed-in local desktop account for Session 1 GUI custody. Both run on `ws` through `gantryd` for agents to break. `scripts/vm` manages them; run `vm help`.
 
-Templates live in `/var/tmp/gantry/templates/{linux,windows}` (overridable via `GANTRY_STATE_DIR` and `GANTRY_TEMPLATES_DIR`). Each start boots a disposable clone with no external guest NICs; `vm stop` and `vm reset` discard the disposable disk and return to the clean base template.
+Templates live in `/var/tmp/gantry/templates/{linux,windows}` (overridable via `GANTRY_STATE_DIR` and `GANTRY_TEMPLATES_DIR`). Starting an off VM boots a disposable clone with no external guest NICs; subsequent `vm start` or `ssh` calls reuse the active lease until `vm stop`, `vm reset`, or lease expiry discards the disposable disk so the next start returns to the clean base template.
 
 ## Set up ws
 
@@ -18,7 +18,7 @@ Install `gantry` at `~/.local/bin/gantry` (or set `GANTRY_BIN`), then add `Inclu
 Use the template preparation scripts in the `gantry` repository:
 
 - Linux: `scripts/images/prepare-linux-template.sh`
-- Windows: `scripts/images/prepare-windows-template.sh`
+- Windows: `scripts/images/prepare-windows-template.sh`, then install the Windows Session 0 service and Session 1 desktop helper inside a writable clone with `scripts/images/windows-install-agent.ps1` (targeting a standard local desktop account — the installer rejects administrator desktop accounts)
 
 Then run `vm reset linux` or `vm reset windows`.
 

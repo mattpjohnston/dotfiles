@@ -5,6 +5,15 @@ set -euo pipefail
 state_dir="${GANTRY_STATE_DIR:-/var/tmp/gantry}"
 templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
 known_hosts="$HOME/.ssh/known_hosts.vms"
+tmp_out=""
+forwarded_args=()
+
+cleanup_tmp() {
+  if [ -n "${tmp_out:-}" ]; then
+    rm -f -- "$tmp_out"
+  fi
+}
+trap cleanup_tmp EXIT
 
 usage() {
   cat <<'EOF'
@@ -45,6 +54,66 @@ has_help_flag() {
     esac
   done
   return 1
+}
+
+extract_state_dir_args() {
+  forwarded_args=()
+  local has_state_dir=false
+  local after_dd=false
+  local args=("$@")
+  local argc=$#
+  local i=0 arg val next_i
+  while ((i < argc)); do
+    arg="${args[i]}"
+    if $after_dd; then
+      forwarded_args+=("$arg")
+      i=$((i + 1))
+      continue
+    fi
+    case "$arg" in
+      --)
+        after_dd=true
+        forwarded_args+=("$arg")
+        i=$((i + 1))
+        ;;
+      --state-dir)
+        next_i=$((i + 1))
+        if ! $has_state_dir && ((next_i < argc)) && [ -n "${args[next_i]}" ]; then
+          state_dir="${args[next_i]}"
+          templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+          has_state_dir=true
+          i=$((i + 2))
+        else
+          forwarded_args+=("$arg")
+          if ((next_i < argc)); then
+            forwarded_args+=("${args[next_i]}")
+            i=$((i + 2))
+          else
+            i=$((i + 1))
+          fi
+        fi
+        ;;
+      --state-dir=*)
+        val="${arg#--state-dir=}"
+        if ! $has_state_dir && [ -n "$val" ]; then
+          state_dir="$val"
+          templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+          has_state_dir=true
+        else
+          forwarded_args+=("$arg")
+        fi
+        i=$((i + 1))
+        ;;
+      *)
+        forwarded_args+=("$arg")
+        i=$((i + 1))
+        ;;
+    esac
+  done
+  if [ -n "$state_dir" ] && command -v realpath >/dev/null 2>&1; then
+    state_dir=$(realpath -m -- "$state_dir")
+    templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+  fi
 }
 
 select_vm() {
@@ -114,25 +183,25 @@ clear_host_key_and_marker() {
 
 parse_start_lease_id() {
   python3 -c '
-import json, re, sys
+import json, pathlib, re, sys
 
 def reject_constant(val):
     raise ValueError(f"non-standard JSON constant {val!r}")
 
 try:
-    data = json.loads(sys.argv[1], parse_constant=reject_constant)
-except ValueError as exc:
+    raw = pathlib.Path(sys.argv[1]).read_bytes()
+    if b"\x00" in raw:
+        raise ValueError("embedded NUL byte")
+    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    if not isinstance(data, dict):
+        raise ValueError("expected object")
+    if data.get("ssh_ready") is not True:
+        raise ValueError("did not report ssh_ready: true")
+    lease_id = data.get("lease_id")
+    if not isinstance(lease_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", lease_id):
+        raise ValueError("invalid or missing lease_id")
+except Exception as exc:
     sys.stderr.write(f"vm: invalid JSON response from gantry vm start: {exc}\n")
-    sys.exit(1)
-if not isinstance(data, dict):
-    sys.stderr.write("vm: invalid JSON response from gantry vm start: expected object\n")
-    sys.exit(1)
-if data.get("ssh_ready") is not True:
-    sys.stderr.write("vm: gantry vm start did not report ssh_ready: true\n")
-    sys.exit(1)
-lease_id = data.get("lease_id")
-if not isinstance(lease_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", lease_id):
-    sys.stderr.write("vm: invalid JSON response from gantry vm start: invalid or missing lease_id\n")
     sys.exit(1)
 print(lease_id)
 ' "$1"
@@ -140,21 +209,22 @@ print(lease_id)
 
 parse_reset_ok() {
   python3 -c '
-import json, sys
+import json, pathlib, sys
 
 def reject_constant(val):
     raise ValueError(f"non-standard JSON constant {val!r}")
 
 try:
-    data = json.loads(sys.argv[1], parse_constant=reject_constant)
-except ValueError as exc:
+    raw = pathlib.Path(sys.argv[1]).read_bytes()
+    if b"\x00" in raw:
+        raise ValueError("embedded NUL byte")
+    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    if not isinstance(data, dict):
+        raise ValueError("expected object")
+    if data.get("action") != "reset" or data.get("vm") != sys.argv[2]:
+        raise ValueError("unexpected action or vm")
+except Exception as exc:
     sys.stderr.write(f"vm: invalid JSON response from gantry vm reset: {exc}\n")
-    sys.exit(1)
-if not isinstance(data, dict):
-    sys.stderr.write("vm: invalid JSON response from gantry vm reset: expected object\n")
-    sys.exit(1)
-if data.get("action") != "reset" or data.get("vm") != sys.argv[2]:
-    sys.stderr.write("vm: invalid JSON response from gantry vm reset: unexpected action or vm\n")
     sys.exit(1)
 ' "$1" "$2"
 }
@@ -176,6 +246,8 @@ try:
     ).returncode
 except subprocess.TimeoutExpired:
     rc = 124
+except Exception:
+    rc = 1
 sys.exit(rc)
 ' "$secs" "$gantry" daemon ping --state-dir "$state_dir"
   fi
@@ -230,18 +302,19 @@ case "${1:-}" in
     if has_help_flag "${@:2}"; then
       exec "$gantry" vm list --help
     fi
+    extract_state_dir_args "${@:2}"
     ensure_daemon
-    exec "$gantry" vm list --state-dir "$state_dir" "${@:2}"
+    exec "$gantry" vm list --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
   start)
     if has_help_flag "${@:2}"; then
       exec "$gantry" vm start --help
     fi
     select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
     ensure_daemon
     raw_json=false
-    extra_args=("${@:3}")
-    for arg in "${extra_args[@]}"; do
+    for arg in "${forwarded_args[@]}"; do
       [ "$arg" = "--" ] && break
       [ "$arg" = "--json" ] && raw_json=true
     done
@@ -249,19 +322,20 @@ case "${1:-}" in
     if ! $raw_json; then
       cmd+=(--json)
     fi
-    cmd+=("${extra_args[@]}")
+    cmd+=("${forwarded_args[@]}")
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
     rc=0
-    out=$("${cmd[@]}") || rc=$?
+    "${cmd[@]}" >"$tmp_out" || rc=$?
     if [ "$rc" -ne 0 ]; then
-      if $raw_json && [ -n "$out" ]; then
-        printf '%s\n' "$out"
+      if $raw_json && [ -s "$tmp_out" ]; then
+        cat "$tmp_out"
       fi
       exit "$rc"
     fi
-    lease_id=$(parse_start_lease_id "$out")
+    lease_id=$(parse_start_lease_id "$tmp_out")
     sync_host_key_for_lease "$lease_id"
     if $raw_json; then
-      printf '%s\n' "$out"
+      cat "$tmp_out"
     else
       printf '%s is ready: ssh %s\n' "$name" "$name"
     fi
@@ -271,18 +345,19 @@ case "${1:-}" in
       exec "$gantry" vm stop --help
     fi
     select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
     ensure_daemon
-    exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${@:3}"
+    exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
   reset)
     if has_help_flag "${@:2}"; then
       exec "$gantry" vm reset --help
     fi
     select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
     ensure_daemon
     raw_json=false
-    extra_args=("${@:3}")
-    for arg in "${extra_args[@]}"; do
+    for arg in "${forwarded_args[@]}"; do
       [ "$arg" = "--" ] && break
       [ "$arg" = "--json" ] && raw_json=true
     done
@@ -290,19 +365,20 @@ case "${1:-}" in
     if ! $raw_json; then
       cmd+=(--json)
     fi
-    cmd+=("${extra_args[@]}")
+    cmd+=("${forwarded_args[@]}")
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
     rc=0
-    out=$("${cmd[@]}") || rc=$?
+    "${cmd[@]}" >"$tmp_out" || rc=$?
     if [ "$rc" -ne 0 ]; then
-      if $raw_json && [ -n "$out" ]; then
-        printf '%s\n' "$out"
+      if $raw_json && [ -s "$tmp_out" ]; then
+        cat "$tmp_out"
       fi
       exit "$rc"
     fi
-    parse_reset_ok "$out" "$name"
+    parse_reset_ok "$tmp_out" "$name"
     clear_host_key_and_marker
     if $raw_json; then
-      printf '%s\n' "$out"
+      cat "$tmp_out"
     else
       printf '%s is back to its clean base.\n' "$name"
     fi
@@ -313,24 +389,28 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
+    extract_state_dir_args "${@:4}"
     ensure_daemon
-    exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${@:4}"
+    exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
   proxy)
     if has_help_flag "${@:2}"; then
       exec "$gantry" vm proxy --help
     fi
     select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
     ensure_daemon
-    extra_args=("${@:3}")
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
     rc=0
-    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json "${extra_args[@]}") || rc=$?
+    "$gantry" vm start "$name" --state-dir "$state_dir" --json "${forwarded_args[@]}" >"$tmp_out" || rc=$?
     if [ "$rc" -ne 0 ]; then
       exit "$rc"
     fi
-    lease_id=$(parse_start_lease_id "$out")
+    lease_id=$(parse_start_lease_id "$tmp_out")
+    rm -f -- "$tmp_out"
+    tmp_out=""
     sync_host_key_for_lease "$lease_id"
-    exec "$gantry" vm proxy "$name" --state-dir "$state_dir" "${extra_args[@]}"
+    exec "$gantry" vm proxy "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
