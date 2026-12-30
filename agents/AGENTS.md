@@ -45,7 +45,8 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Use the finished work as its intended audience would, through the real entry point, and try the failure path too. Fix rough edges in the changed path before calling it done. A green build alone does not prove the experience is good.
 - Label experiments and unverified claims; maintain an explicit threat model and realistic-failure boundary per project.
 - Name the observable failure first; put each regression at the cheapest public boundary that catches it (table/property tests for pure rules, integration for storage/protocols, real E2E for wiring and high-risk flows). Avoid mocking internal collaborators.
-- Run the repo's relevant checks (typecheck, lint, format, tests, build) for the scope of the change and report exact commands and outcomes. Never claim a check passed without running it; disclose missing or blocked checks explicitly.
+- Run a focused regression while editing, then the repo's fast check after a coherent change (`project-check --plan --fast`, then `--run --fast` in a trusted checkout). A subset never clears a change. Run the full repo gate and required extras before final review. Report the exact commands, outcomes and gaps. Never claim an unrun check.
+- For high-risk changes (loss of work, access, money, concurrent ownership or a critical user journey), get a fresh worker to exercise the finished revision independently of code review. Use `project-qa` where available. Inspect the actual evidence. Missing, stale or failed proof blocks merge.
 - Fix flaky tests instead of retrying past them. Wait for observable state rather than sleeping; control clocks for date logic. Do not weaken checks (`any`, `@ts-ignore`, lint disables, skipped tests) without a reason and date.
 
 ## Conditional references
@@ -53,7 +54,7 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 - Read `~/.agents/private.md` at session start when it exists (local only: never copy into a repo, issue, or PR).
 - Read `~/.agents/routing.md` only for delegation, model routing/allowance decisions, or explicit `pstack` use.
 - Read `~/.agents/shell-tools.md` for the `ws` shell-tool catalogue, Rex OSC 52 clipboard recipe, or disposable Linux/Windows test VMs.
-- Read `~/.agents/ci-and-verification.md` when setting up a repo, editing CI workflows/cost hygiene, tuning test speed/sharding, or configuring Greptile/Playwright/Knip.
+- Read `~/.agents/ci-and-verification.md` for independent QA or staging, when setting up a repo, editing CI workflows/cost hygiene, designing a test harness, consolidating tests, tuning test speed/sharding, or configuring Greptile/Playwright/Knip.
 - Read `~/.agents/stacks.md` when starting a new project, choosing a default stack, or selecting a domain craft skill in `~/.agents/skills/`.
 - Read `~/.agents/runtime/pi.md` for Pi-specific details and `~/.agents/runtime/opencode.md` for OpenCode agent roles.
 - Use `pstack` only when a task specifically needs one of its methods; `~/repos/dotfiles/scripts/sync-pstack` is its upstream updater.

@@ -27,13 +27,16 @@ link_path() {
   printf 'link %s -> %s\n' "$dst" "$src"
 }
 
-link_path "$agents_src/AGENTS.md" "$agents_dst/AGENTS.md"
+for doc in AGENTS.md ci-and-verification.md shell-tools.md stacks.md; do
+  link_path "$agents_src/$doc" "$agents_dst/$doc"
+done
 link_path "$agents_src/runtime/pi.md" "$agents_dst/runtime/pi.md"
 link_path "$repo/scripts/lint-test-layout" "$HOME/.local/bin/lint-test-layout"
 link_path "$repo/scripts/agent-scorecard" "$HOME/.local/bin/agent-scorecard"
 if [ -x "$HOME/repos/repo-seed/scripts/project-check" ]; then
   link_path "$HOME/repos/repo-seed/scripts/project-check" "$HOME/.local/bin/project-check"
 fi
+link_path "$repo/scripts/project-qa" "$HOME/.local/bin/project-qa"
 if [ "$(uname -s)" = Linux ]; then
   link_path "$repo/scripts/bg-compute" "$HOME/.local/bin/bg-compute"
   link_path "$repo/scripts/compute-workspace" "$HOME/.local/bin/compute-workspace"

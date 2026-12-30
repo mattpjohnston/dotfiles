@@ -1,6 +1,6 @@
 # CI cost hygiene, project checks, and test setup
 
-Read this file when setting up a new repo, editing GitHub Actions workflows, tuning test speed/sharding, or configuring automated PR review.
+Read this file when setting up a new repo, editing GitHub Actions workflows, designing a test harness, consolidating tests, tuning test speed/sharding, or configuring automated PR review.
 
 ## Project checks (Lauren Tan checklist)
 
@@ -14,12 +14,28 @@ Use [Lauren Tan's engineering checklist](https://x.com/poteto/status/21300468732
 - Before adding a prompt, skill, or review rule, check what a tool can decide. For the rest, keep representative inputs, expected outcomes, and a baseline; remove rules that do not help.
 - For a new repo, include a failing example, a passing check, and a CI entry before the first merge. For existing repos, preserve stronger checks.
 
+## Verification loop
+
+- Check the plan against repo instructions. After a focused regression, use `project-check --run --fast` (executable `scripts/test-fast`, then locked npm/pnpm `test:fast`, otherwise full). Use full for shared or unknown changes. Keep a deterministic user journey in required CI. Run the fast subset locally; in CI run each test once per environment, not both the subset and its superset. Never substitute a fast subset or PR text for a passing full check on the current head.
+- For independent QA on a trusted, clean commit, choose the operate route in `~/.agents/routing.md` and run `project-qa AGENT MODEL "user journey" [EFFORT]`. This runs the full local project check first. Run any missing repo extras separately. Give the worker the user goal and failure boundary, not a walkthrough. Without Rex, use a fresh worker with the same brief or report the block. A QA worker is not the code reviewer. Choose an inspector that can write private evidence; if it cannot, report the block rather than granting broader permissions.
+- Inspect the transcript and side effects for success, repeat use, likely failure and recovery. Attach a redacted excerpt or recording, commit ID, full results and known gaps. Keep private paths, customer data, session details and raw agent logs local. Recheck invalidated evidence on a new head.
+- Use local fixtures by default. Only after an approved staging deployment, run `project-qa --staging` on the deployed commit. The repo's reviewed `scripts/qa-staging SHA EVIDENCE_DIR` must reject non-staging targets and mismatched revisions, use isolated test accounts, check the journey, clean up its data, and write a redacted `observations.txt`. Never fall back to production. Block promotion on failure, preserve the reproduction and prepare a revert for review. For auto-deploy branches do QA before merge and ask before deployment.
+
+## Test design and consolidation
+
+Follow [Fin's approach to evaluating a suite](https://fin.ai/blog/should-you-rewrite-your-whole-test-suite) and [Kent C. Dodds on confidence](https://kentcdodds.com/blog/write-tests). Judge the faults caught, isolation, determinism and cost. Let the mix of tests follow the risks.
+
+- Before adding a test, name the fault existing checks miss. Prove the test catches it on the broken revision or by deliberately changing one rule in a disposable copy. A build error proves nothing about detection.
+- Give each test only the resources it needs. Pure rules need no DOM or network. For a screen, use real components and control external responses at the network boundary. Use a real browser for behaviour that depends on it.
+- Isolate writable state and clean up timers, listeners and processes. Check suspect tests alone and in a different order. For date logic, vary the controlled clock and time zone across relevant boundaries. Measure slow or leaky tests and turn repeated mistakes into lint or runtime checks that explain the fix.
+- Before replacing tests, inventory behaviours and past incidents. Build the candidate separately. Run both suites on the same good revision and against the same deliberately broken examples in disposable copies. Check each failure occurred for the intended reason.
+- Compare individual missed faults, runtime, flakes and leaks. Investigate any lost detection even if aggregate coverage or mutation scores improve. Preserve unique regressions and real platform, privacy, permissions, concurrency and recovery checks. Follow the existing approval rule for any weaker gate.
+
 ## Speed, profiling, and sharding
 
 - Measure before optimizing: state the baseline, change one thing, measure again. Separate queue, setup, build, and test time; report sample size, wall time, and runner minutes.
 - Aim for useful local feedback within 10 seconds and a first PR result within a minute (planning targets, not timeouts). A fast lane is not a merge gate.
 - Remove repeated setup before cutting coverage. Share immutable build outputs only for identical inputs; isolate writable state. If sharding, prove every test runs exactly once. For test selection, fall back to full on unknown or shared inputs and compare against the full suite.
-- Before adding a test, identify the failure no existing check detects. Change one rule on purpose in a disposable copy to see whether the test catches it.
 - Profile the critical path before choosing tools. Measure cold and warm installs separately from test execution.
 
 ## CI cost hygiene (private repos)
