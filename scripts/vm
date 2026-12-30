@@ -7,6 +7,7 @@ templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
 known_hosts="$HOME/.ssh/known_hosts.vms"
 tmp_out=""
 forwarded_args=()
+state_dir_arg_invalid=false
 
 cleanup_tmp() {
   if [ -n "${tmp_out:-}" ]; then
@@ -58,8 +59,10 @@ has_help_flag() {
 
 extract_state_dir_args() {
   forwarded_args=()
+  state_dir_arg_invalid=false
   local has_state_dir=false
   local after_dd=false
+  local candidate=""
   local args=("$@")
   local argc=$#
   local i=0 arg val next_i
@@ -78,30 +81,29 @@ extract_state_dir_args() {
         ;;
       --state-dir)
         next_i=$((i + 1))
-        if ! $has_state_dir && ((next_i < argc)) && [ -n "${args[next_i]}" ]; then
-          state_dir="${args[next_i]}"
-          templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
-          has_state_dir=true
-          i=$((i + 2))
-        else
-          forwarded_args+=("$arg")
-          if ((next_i < argc)); then
-            forwarded_args+=("${args[next_i]}")
-            i=$((i + 2))
-          else
-            i=$((i + 1))
-          fi
+        if ((next_i >= argc)) || [ -z "${args[next_i]}" ] || [[ "${args[next_i]}" == -* ]]; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
         fi
+        if $has_state_dir; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
+        fi
+        candidate="${args[next_i]}"
+        has_state_dir=true
+        i=$((i + 2))
         ;;
       --state-dir=*)
         val="${arg#--state-dir=}"
-        if ! $has_state_dir && [ -n "$val" ]; then
-          state_dir="$val"
-          templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
-          has_state_dir=true
-        else
-          forwarded_args+=("$arg")
+        if [ -z "$val" ] || $has_state_dir; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
         fi
+        candidate="$val"
+        has_state_dir=true
         i=$((i + 1))
         ;;
       *)
@@ -110,10 +112,13 @@ extract_state_dir_args() {
         ;;
     esac
   done
+  if $has_state_dir; then
+    state_dir="$candidate"
+  fi
   if [ -n "$state_dir" ] && command -v realpath >/dev/null 2>&1; then
     state_dir=$(realpath -m -- "$state_dir")
-    templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
   fi
+  templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
 }
 
 select_vm() {
@@ -303,6 +308,9 @@ case "${1:-}" in
       exec "$gantry" vm list --help
     fi
     extract_state_dir_args "${@:2}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm list "${forwarded_args[@]}"
+    fi
     ensure_daemon
     exec "$gantry" vm list --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
@@ -312,6 +320,9 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm start "$name" "${forwarded_args[@]}"
+    fi
     ensure_daemon
     raw_json=false
     for arg in "${forwarded_args[@]}"; do
@@ -346,6 +357,9 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm stop "$name" "${forwarded_args[@]}"
+    fi
     ensure_daemon
     exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
@@ -355,6 +369,9 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm reset "$name" "${forwarded_args[@]}"
+    fi
     ensure_daemon
     raw_json=false
     for arg in "${forwarded_args[@]}"; do
@@ -390,6 +407,9 @@ case "${1:-}" in
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
     extract_state_dir_args "${@:4}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm screenshot "$name" "$3" "${forwarded_args[@]}"
+    fi
     ensure_daemon
     exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
@@ -399,6 +419,9 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm proxy "$name" "${forwarded_args[@]}"
+    fi
     ensure_daemon
     tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
     rc=0
