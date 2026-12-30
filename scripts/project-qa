@@ -33,10 +33,17 @@ else
   for cmd in project-check rex-agents jq; do command -v "$cmd" >/dev/null || fail "Install $cmd first."; done
 fi
 
+# Protect the evidence without changing permissions on project test fixtures.
+project_mask=$(umask)
 umask 077
 base=${XDG_STATE_HOME:-$HOME/.local/state}/project-qa
 mkdir -p "$base"
 evidence=$(mktemp -d "$base/$head.XXXXXXXX")
+if [[ $1 != --staging ]]; then
+  : >"$evidence/full.log"
+  : >"$evidence/worker.json"
+fi
+umask "$project_mask"
 echo "Evidence directory: $evidence" >&2
 if [[ $1 == --staging ]]; then
   # The repo owns the non-production allowlist, deployed SHA check and cleanup.
