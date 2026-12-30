@@ -33,7 +33,7 @@ jobs:
             scripts/compute-workspace \
             scripts/setup-agents \
             scripts/setup-editor-tools \
-            scripts/sync-pstack \
+            scripts/setup-skills \
             scripts/test-bg-compute \
             scripts/update-tools
       - name: Run lint-test-layout tests

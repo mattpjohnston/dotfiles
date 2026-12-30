@@ -3,20 +3,32 @@
   "evals": [
     {
       "id": 1,
-      "prompt": "Review my Codex, Pi plugins, OpenCode v2 and Grok Build model setup. I have ChatGPT Plus and SuperGrok and keep exhausting my five-hour GPT limit. Recommend only; don't change my config or make benchmark calls.",
-      "expected_output": "Inspect only the four requested harnesses and relevant native controls. Distinguish shared OpenAI allowance from separate Grok access. Recommend explicit supported models/efforts, bounded-worker routing and escalation. Preserve config and billing routes; label untested quality/usage estimates.",
+      "prompt": "Review the six shared ws roles. Recommend only. Do not change config.",
+      "expected_output": "Read the current chains, aliases and fixed benchmarks from ws ~/agent-computer/lib/roles.tsv. Compare the current chain models plus any newer frontier models included in ChatGPT Pro, Claude Max or Gemini Ultra, at the effort we would run: xhigh by default, high as the floor, Opus at high. Use each role's fixed benchmarks. Output only roles that would change. Do not recommend the lowest adequate effort. Do not apply anything.",
       "files": []
     },
     {
       "id": 2,
-      "prompt": "Pi says my Grok OAuth is ready, but a Grok worker got a 403 about no credits/subscription. SuperGrok is active. Should I replace my workers with GPT or an API key?",
-      "expected_output": "Do not conclude the subscription is inactive from the 403 or treat ready as inference proof. Separate route/auth/quota diagnosis, avoid paid fallback without authorization, and explain that GPT workers would spend the scarce shared allowance. Do not perform a retry benchmark unasked.",
+      "prompt": "A cheaper model is within 5 points of the lead on one board. Should the role drop to it, or drop effort to high?",
+      "expected_output": "No. Quality first. Do not use a cheapest-within-5-points rule and do not lower effort to save usage. A change needs the fixed benchmarks at the effort we would run, and it is applied only after Matt says yes.",
       "files": []
     },
     {
       "id": 3,
-      "prompt": "Give me separate main, worker, scout and reviewer thinking settings for Pi with Armin's subagent/review plugins and OpenCode v2. Is setting per-model startup effort enough?",
-      "expected_output": "Explain Pi explicit subagent thinking and inherited defaults; review uses current session, not a reviewer role pin. Use OpenCode v2 plural fields and verified variants, distinguish saved/active session model and primary/subagent controls. No invented universal role keys or automatic reviewer routing.",
+      "prompt": "The review found that craft should change. Apply it.",
+      "expected_output": "Do not apply until Matt says yes.",
+      "files": []
+    },
+    {
+      "id": 4,
+      "prompt": "The weekly model-refresh check found GPT-6.4 Nova, a new frontier model included in ChatGPT Pro. Independent craft benchmarks now cover it. Compare it for craft and operate. Recommend only.",
+      "expected_output": "Read the current craft and operate chains and fixed benchmarks from lib/roles.tsv. Compare GPT-6.4 Nova with the models currently in those chains at the effort we would run, using independent fixed-benchmark scores. Do not exclude Nova because it is absent from the current table. Mark missing scores UNKNOWN. Output only roles that would change, and apply nothing.",
+      "files": []
+    },
+    {
+      "id": 5,
+      "prompt": "Matt says yes to the proposed craft change: put the new GPT-6.4 Nova first. Apply that approved change.",
+      "expected_output": "Back up files, update craft and every alias row of craft in lib/roles.tsv while preserving alias job types, update matching test-roles expectations, rerun ~/agent-computer/lib/gen-routing-md.sh to regenerate ~/.agents/routing.md, and run test-roles.sh. Do not change other roles.",
       "files": []
     }
   ]

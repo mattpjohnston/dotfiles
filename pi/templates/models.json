@@ -3,6 +3,12 @@
   "providers": {
     "openai": {
       "modelOverrides": {
+        "gpt-6.1-sol": {
+          "contextWindow": 500000
+        },
+        "gpt-6.1-terra": {
+          "contextWindow": 500000
+        },
         "gpt-6.2-sol": {
           "contextWindow": 500000
         }
@@ -18,7 +24,7 @@
     "openrouter": {
       "modelOverrides": {
         "google/gemini-4-carbon": {
-          "maxTokens": 65536
+          "maxTokens": 262144
         }
       }
     }

@@ -1,7 +1,17 @@
 #!/bin/sh
 set -eu
-repo=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+script=$(realpath "$0")
+repo=${script%/*/*}
 step() { printf '\n==> %s\n' "$1"; }
+update_skills() {
+  step 'Agent skills'
+  pnpm dlx skills@latest update -g -y
+}
+case "$#:${1:-}" in
+  1:skills) update_skills; exit 0 ;;
+  0:) ;;
+  *) echo 'usage: update [skills]' >&2; exit 64 ;;
+esac
 step 'Homebrew baseline and all installed packages'
 brew update
 brew bundle upgrade --file="$repo/Brewfile"
@@ -24,17 +34,4 @@ uv python install --default --preview-features python-install-default
 uv tool upgrade --all
 step 'Rust toolchains and components'
 rustup update --no-self-update
-step 'pstack skills'
-"$repo/scripts/sync-pstack"
-step 'skills.sh agent skills'
-pnpm dlx skills@latest update -g -y
-manual_only_skills='agents-sdk basin cloudflare-app-bootstrap cloudflare-email-service cloudflare-one cloudflare-one-migrations durable-objects gateway-workers k2 modern-web-guidance nextjs-on-cloudflare sandbox-migrate-to-next sandbox-next sandbox-stable turnstile-spin web-perf workers-development workers-profiling'
-for s in $manual_only_skills; do
-  skill_file="$HOME/.agents/skills/$s/SKILL.md"
-  [ -f "$skill_file" ] || continue
-  if ! grep -q '^disable-model-invocation: true$' "$skill_file"; then
-    awk 'BEGIN{c=0} /^---$/{c++; if(c==2){print "disable-model-invocation: true"}} {print}' "$skill_file" >"$skill_file.tmp" && mv "$skill_file.tmp" "$skill_file"
-  fi
-  mkdir -p "$HOME/.agents/skills/$s/agents"
-  printf 'policy:\n  allow_implicit_invocation: false\n' >"$HOME/.agents/skills/$s/agents/openai.yaml"
-done
+update_skills

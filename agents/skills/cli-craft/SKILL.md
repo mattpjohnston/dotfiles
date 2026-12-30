@@ -30,6 +30,8 @@ Apply to the change at hand; repo instructions win.
 ## Verification
 
 - Test the built binary as a subprocess (rather than internal functions), verifying exit codes, `stdout` vs `stderr` separation, `--json` parsing, piped non-TTY behavior, `NO_COLOR=1`, and temp-dir XDG isolation.
+- For changed commands, start from `--help` in a clean test environment. Trigger a likely error and follow the advice exactly. Verify the next step works without guessing a flag, losing work or repeating a side effect.
+- For interactive changes, use a real terminal. Resize during the task, interrupt it and return. Check selection by identity, keyboard focus and terminal restoration where applicable.
 - Run the repo's relevant checks for the language and report exact commands and outcomes.
 
 ## Related
