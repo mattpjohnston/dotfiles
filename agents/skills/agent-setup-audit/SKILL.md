@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Keep your cross-client agent setup lean, calm, and aligned with current evidence. Stay read-only and report findings first unless the user asks you to apply changes.
 
-Use `model-role-review` for model selection, thinking effort, subscription quotas, and native compaction thresholds. Use this skill for everything around the models: instructions, skills, tool surface, extensions, browser and desktop CLIs, focus ergonomics, and `~/repos/dotfiles/`.
+Use `model-role-review` for changes to shared model roles and effort. Check client settings and native usage reports for compaction and quotas.
 
 ## 1. Measure the current state
 

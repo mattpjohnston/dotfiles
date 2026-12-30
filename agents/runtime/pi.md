@@ -7,7 +7,7 @@ Read for Pi-specific delegation, continuation, compaction, images, and web or br
 - Built-in `codemode` is enabled globally (`defaultTools: ["+codemode"]`). MCP servers in `~/.pi/agent/mcp.json` default to `codemode` exposure so their schemas stay out of direct tool declarations. Call them through `codemode` scripts and inspect `api("<namespace>")` first.
 - Personal extensions, curated skills, and prompts live in `~/repos/dotfiles/pi`.
 - `notices.cacheMisses`, `notices.reasoningDrops`, and `notices.compactionCosts` are enabled, with `cacheWarming` set to `"idle"`. Watch for reasoning-drop or cache-miss notices if an extension mutates prompts or tools mid-session, because GPT-6.2 and Claude 5 drop reasoning blocks after prefix edits.
-- Compaction overrides in `~/.pi/agent/settings.json` and `~/.pi/agent/models.json` match each native client's auto-compaction threshold on subscriptions: 367K for Claude Opus and Fable, 450K for `openai/gpt-6.2-sol`, 244.8K for `openai/gpt-6.2-astra`, 512K for Gemini 4 Neon and Carbon, and 217.6K for `xai/grok-4.7`.
+- For compaction, check `compaction.modelOverrides` in `~/.pi/agent/settings.json` and the active model’s context window. Check `~/.pi/agent/models.json` for local overrides.
 - `defaultProjectTrust` is `"ask"`, with personal roots in `~/.pi/agent/trust.json` and `trust-github-repos.ts` active for owned GitHub repositories.
 
 ## Continuation and delegation

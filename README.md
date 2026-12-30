@@ -53,10 +53,10 @@ bash agents/skills/agent-setup-audit/scripts/audit.sh
 ```
 
 `setup-skills` installs the named upstream skills globally with the skills CLI.
-Review the list first: it replaces matching third-party installs. Rerun it
-when the list changes. `setup-agents` works offline. It links the shared
-instructions, owned skills, Claude and Codex roles, and local commands.
-It copies missing Pi settings only. On an existing Mac compare
+Review the list first: it replaces matching third-party installs. Rerunning it
+doesn't remove skills dropped from the list. `setup-agents` works offline.
+It links shared instructions, owned skills, Claude and Codex roles, and local
+commands. It copies missing Pi settings only. On an existing Mac compare
 `pi/templates/` with `~/.pi/agent/` and keep local providers, credentials
 and trust decisions. Check any `skip` messages before restarting clients.
 
@@ -68,26 +68,34 @@ With Rex installed, Node 26+ and the clone above, run `rex whoami --json`,
 In Codex, review the Stop hook with `/hooks`. Sign in separately on each
 Mac. Don't copy another machine's hook paths or trust files.
 
-If the parent agent needs MCP, use `rex-agents mcp` for local delegation.
-For example, to enable the local server and the public Rex community server:
+The CLI works without MCP. If the parent agent needs delegation tools over
+MCP, register the local server:
 
 ```sh
 codex mcp add rex-agents -- rex-agents mcp
 agy mcp add rex-agents rex-agents mcp
-codex mcp add superlogical --url https://www.superlogical.com/rex/community-mcp
-agy mcp add superlogical https://www.superlogical.com/rex/community-mcp
 ```
 
-In Pi, merge the corresponding entries into `~/.pi/agent/mcp.json`:
+In Pi, merge the local entry into `~/.pi/agent/mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "rex-agents": { "command": "rex-agents", "args": ["mcp"] },
-    "superlogical": { "url": "https://www.superlogical.com/rex/community-mcp" }
+    "rex-agents": { "command": "rex-agents", "args": ["mcp"] }
   }
 }
 ```
+
+For Rex community feedback, docs or changelogs, add `superlogical` separately
+and sign in on that machine:
+
+```sh
+codex mcp add superlogical --url https://www.superlogical.com/rex/community-mcp
+agy mcp add superlogical https://www.superlogical.com/rex/community-mcp
+```
+
+In Pi, add `superlogical` under `mcpServers` with the same `url`. Check the
+connection with `pi mcp list`.
 
 ## Project checks
 

@@ -62,9 +62,6 @@ for bin in pi agent-browser agent-desktop oxlint oxfmt shellcheck jq uv; do
     printf '  --  %-14s not on PATH\n' "$bin"
   fi
 done
-if pgrep -f 'pi-computer-use' >/dev/null 2>&1; then
-  printf 'NOTE: pi-computer-use background process is still running\n'
-fi
 
 section "4. Static checks (JSON, shellcheck, oxlint, oxfmt, craft-skills)"
 if command -v jq >/dev/null 2>&1; then
