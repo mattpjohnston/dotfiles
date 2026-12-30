@@ -5,11 +5,10 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 ## Working method
 
 - Start with the current model, native tools, and the user's workflow. Ordinary tasks need no mandatory plan, ceremony, delegation, or skill bundle.
-- Agree what counts as a result. Distinguish hypothesis, proof, and empirical evidence; tests, proof checkers, and experiments outrank model agreement.
+- Agree on the smallest useful outcome and the failure that would most damage trust. Distinguish hypothesis, proof and empirical evidence. Model agreement is not proof.
 - For resumable multi-session work, keep a short `brief.md` and `progress.md` (kept out of git in code repos and removed once landed). On resume, inspect actual artifacts and receipts before repeating external effects.
 - Delegate separable work with clear scope and checks; isolate concurrent writers. Prefer a different model family when a second review is genuinely useful.
 - Review the finished head once (different model family when available). Block on a user-facing bug, a security hole within the project's threat model, a committed secret, a check weakened without a dated reason, a failed gate, a shipped doc made wrong, or a craft defect as defined below. Cite the run, line, or artifact. After fixes, one reviewer checks those fixes at the new head. Collect non-blockers in one follow-up issue. If the same finding fails twice, test the premise or escalate.
-- Prove changes on the real app. Use the repo's `verify-<app>` skill and attach the evidence to the PR, or drive the real entry point directly and say so. Model agreement is not proof.
 - Keep each PR to one behaviour (split anything over ~1,000 non-generated lines or explain why it can't be split).
 - Merge without asking in repos I own when the PR does one thing, its final head has been reviewed with no blocking finding, CI is green, and evidence is attached. Stop at merge-ready and ask for: releases/tags, deploys (including merging to an auto-deploy branch), live-data migrations, auth/secrets/security boundaries, billing or new spend, licences or repo visibility, loosening a check, deleting data, and anything published in my name. A stricter repo rule wins.
 - Don't ask permission to continue agreed work. Finish what isn't blocked, then ask outstanding questions in one message with a recommendation for each.
@@ -26,12 +25,11 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 
 ## Engineering and simplicity
 
-- Read the repo's `AGENTS.md`, `README`, and nearby code first. Understand why something exists before changing or removing it. Follow local patterns while their rationale holds. When departing from one, explain why and preserve the guarantees people rely on.
-- Trace failures to their root cause and fix them there rather than papering over symptoms. When a question can be answered by running something, run a small spike.
-- Do the simplest thing that works today. Delete dead code and old paths before adding new ones. Collapse single-caller wrappers; extract shared helpers only when copies genuinely belong together or hit a third caller.
-- One owner for each piece of state; one definition for each constant, type, schema, or business rule. Do not check in docs that mirror implementation and drift.
-- Keep diffs small and single-purpose (tidying separate from behavior changes). Prefer platform and standard-library features over new dependencies.
-- Comments explain *why*, not *what*. Commit and PR descriptions state what changed, why, and what checks ran.
+- Read the repo's `AGENTS.md`, README and nearby code first. Preserve existing guarantees and explain departures from local patterns.
+- Reproduce the failure and fix its cause. Run a small experiment when it can settle a question.
+- Keep cleanup separate from behaviour changes. Remove obsolete paths before adding new ones. Prefer the standard library. Avoid single-caller wrappers; share code when the cases belong together or a third caller appears.
+- Give each rule and piece of state one owner. Don't duplicate implementation details in docs.
+- Explain decisions in comments. State what changed, why and what checks ran in commits and PRs.
 
 ## Safety
 
@@ -41,9 +39,8 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 
 ## Quality, craft, and verification
 
-- Never trade craft for speed. Cut scope or move the date. Before building, name the smallest useful outcome and the failure that would most damage trust.
-- Exercise taste by comparison. For consequential choices, try the simplest viable design and compare it with an excellent example from the product or platform. Explain what your choice makes easier for the user or maintainer.
-- Use the real entry point as the intended audience would, with realistic inputs in a safe environment. Check normal use, repeated use, and recovery from a likely failure where applicable. Inspect the result yourself and show the smallest useful evidence (a transcript, recording, diff, or measurement).
+- Cut scope before quality. For consequential choices, compare the simplest viable design with a strong product or platform example. Explain what gets easier for users or maintainers.
+- Use the repo's `verify-<app>` skill or drive the real entry point directly and say so. Use realistic inputs in a safe environment. Check normal use, repeat use and recovery from a likely failure where applicable. Inspect the result yourself and attach concise evidence to the PR.
 - A craft defect is avoidable friction in the changed path or needless complexity in the diff. Point to the consequence, such as lost focus after retry, an error that leaves the next step unclear, or a rule the next maintainer must update twice. Personal preference alone carries no veto.
 - As author, resolve craft defects and verify the changed behaviour before requesting final review, even where the repo limits what reviewers can block. Recheck each fix. Never declare completion or merge with either obligation outstanding, even with green CI or a follow-up issue.
 - Label experiments and unverified claims; maintain an explicit threat model and realistic-failure boundary per project.

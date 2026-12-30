@@ -57,7 +57,7 @@ add solidjs/solid -s solid-2.0 --rename solid-2-0
 add solidjs/solid -s server-components --rename solid-server-components
 add https://github.com/stripe/ai/tree/main/skills -s connect-recommend \
   connect-required-verification-information metronome stripe-apps stripe-best-practices \
-  stripe-bfcm-dashboard stripe-directory stripe-docs stripe-implementation-planner stripe-pay \
+  stripe-directory stripe-docs stripe-implementation-planner stripe-pay \
   stripe-projects
 add vercel-labs/agent-skills -s vercel-composition-patterns vercel-react-best-practices \
   vercel-react-view-transitions web-design-guidelines
