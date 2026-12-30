@@ -97,7 +97,7 @@ extract_state_dir_args() {
         ;;
       --state-dir=*)
         val="${arg#--state-dir=}"
-        if [ -z "$val" ] || $has_state_dir; then
+        if [ -z "$val" ] || [[ "$val" == -* ]] || $has_state_dir; then
           state_dir_arg_invalid=true
           forwarded_args=("$@")
           return 0
@@ -406,12 +406,12 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
-    extract_state_dir_args "${@:4}"
-    if $state_dir_arg_invalid; then
-      exec "$gantry" vm screenshot "$name" "$3" "${forwarded_args[@]}"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid || [ "${#forwarded_args[@]}" -eq 0 ]; then
+      exec "$gantry" vm screenshot "$name" "${forwarded_args[@]}"
     fi
     ensure_daemon
-    exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${forwarded_args[@]}"
+    exec "$gantry" vm screenshot "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
   proxy)
     if has_help_flag "${@:2}"; then
