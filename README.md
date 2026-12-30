@@ -28,16 +28,65 @@ ln -s ~/repos/dotfiles/rex/init.lua ~/.config/rex/init.lua
 ./scripts/apply-rectangle
 ```
 
-Link shared agent instructions, owned skills, and starter Pi settings (only copies `settings.json` and `models.json` when missing):
-
-```sh
-./scripts/setup-agents
-```
-
 To make the prompt colours follow the terminal's light or dark mode, add this line to `~/.zshrc` or `~/.bashrc`, after the `starship init` line:
 
 ```sh
 source "$HOME/repos/dotfiles/shell/prompt-mode.sh"
+```
+
+## Coding agents on another Mac
+
+Start with the [tools and PATH](#tools) below. On an existing checkout use
+`git pull --ff-only` instead of cloning again. The two companion repos are
+optional: repo-seed supplies `project-check` (requires GitHub access), and
+Rex Agents supplies the delegation CLI, skill and Pi extension.
+
+```sh
+gh repo clone mattpjohnston/repo-seed ~/repos/repo-seed
+gh repo clone mattpjohnston/rex-agents ~/Code/rex-agents
+pnpm --dir ~/Code/rex-agents install --frozen-lockfile
+
+cd ~/repos/dotfiles
+./scripts/setup-skills
+./scripts/setup-agents
+bash agents/skills/agent-setup-audit/scripts/audit.sh
+```
+
+`setup-skills` installs the named upstream skills globally with the skills CLI.
+Review the list first: it replaces matching third-party installs. Rerun it
+when the list changes. `setup-agents` works offline. It links the shared
+instructions, owned skills, Claude and Codex roles, and local commands.
+It copies missing Pi settings only. On an existing Mac compare
+`pi/templates/` with `~/.pi/agent/` and keep local providers, credentials
+and trust decisions. Check any `skip` messages before restarting clients.
+
+### Optional Rex integration
+
+With Rex installed, Node 26+ and the clone above, run `rex whoami --json`,
+`rex skill setup` and `pi install ~/Code/rex-agents`. Review
+`rex-agents setup --apply --dry-run` before `rex-agents setup --apply`.
+In Codex, review the Stop hook with `/hooks`. Sign in separately on each
+Mac. Don't copy another machine's hook paths or trust files.
+
+If the parent agent needs MCP, use `rex-agents mcp` for local delegation.
+For example, to enable the local server and the public Rex community server:
+
+```sh
+codex mcp add rex-agents -- rex-agents mcp
+agy mcp add rex-agents rex-agents mcp
+codex mcp add superlogical --url https://www.superlogical.com/rex/community-mcp
+agy mcp add superlogical https://www.superlogical.com/rex/community-mcp
+```
+
+In Pi, merge the corresponding entries into `~/.pi/agent/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "rex-agents": { "command": "rex-agents", "args": ["mcp"] },
+    "superlogical": { "url": "https://www.superlogical.com/rex/community-mcp" }
+  }
+}
 ```
 
 ## Project checks
@@ -48,8 +97,7 @@ Review the commands before using `project-check --run`. The plan does not
 replace the repo's own instructions or prove that its CI ran. Use
 `project-check --run --fast` for iteration only. For a high-risk change,
 `project-qa AGENT MODEL "user journey" [EFFORT]` runs the full local check
-on a clean commit and starts a fresh Rex worker. Choose the operate route
-from your local routing guide. Inspect the transcript in the returned private
+on a clean commit and starts a fresh Rex worker. Choose an independent worker for the journey. Inspect the transcript in the returned private
 directory before sharing a redacted excerpt. See `agents/ci-and-verification.md`
 for staging prerequisites and what still needs human or reviewer judgement.
 
@@ -58,8 +106,7 @@ for staging prerequisites and what still needs human or reviewer judgement.
 `agent-scorecard` counts the PRs you merged in the last 24 hours, estimates how many messages
 you sent per PR, and suggests a few PRs to read. `scripts/setup-agents` links it into
 `~/.local/bin`. Use `--days 7` for the week or `--json` for scripts. Message
-counts are estimates because agents also type into sessions on this machine. Test it with
-`python3 scripts/test-agent-scorecard.py`.
+counts are estimates because agents also type into sessions on this machine.
 
 ## Tools
 
@@ -102,4 +149,4 @@ Update plugins and parsers by hand:
 
 Run `update` in a new shell. It runs `scripts/update-tools`, which updates Homebrew packages, pnpm global packages, the editor tools, Pi extensions, uv's Python and tools, Rust, and agent skills. On ws, `update` also upgrades Fedora and Flatpak packages. Firmware and Neovim plugins are updated separately.
 
-Test the update steps with `node --test scripts/test-update-tools.mjs`. The tests need network access. They use an isolated `PNPM_HOME`, so they don't change your installed tools.
+Run `update skills` to update just the globally installed skills, including pstack and Cursor Team Kit. The skills CLI tracks sources on each machine. Updates do not add new skills from other hosts or run on a schedule.

@@ -1,0 +1,63 @@
+#!/bin/sh
+# One-time global install. Use "update skills" for subsequent updates.
+set -eu
+
+add() {
+  pnpm dlx skills@latest add "$@" -g -y -a codex claude-code antigravity
+}
+
+add GoogleChrome/modern-web-guidance -s chrome-extensions modern-web-guidance
+add TanStack/router -s react-router react-start router-core router-plugin solid-router \
+  solid-start start-core start-server-core
+add antfu/skills -s pnpm vite vitest
+add anthropics/skills -s doc-coauthoring frontend-design mcp-builder skill-creator webapp-testing
+add backnotprop/pstack -s architect arena automate-me benchmark-checklist blast-radius bro \
+  correct create-formal-verification-skill create-verification-skill figure-it-out how \
+  in-your-own-words interrogate ketchup ketchup-video maintain-formal-verification-skill \
+  maintain-verification-skill make-bot-ui no-comments no-prose poteto-help poteto-mode \
+  principle-attack-the-premise principle-boundary-discipline principle-build-the-lever \
+  principle-encode-lessons-in-structure principle-exhaust-the-design-space \
+  principle-experience-first principle-explain-the-number principle-fix-root-causes \
+  principle-foundational-thinking principle-guard-the-context-window principle-laziness-protocol \
+  principle-make-operations-idempotent principle-migrate-callers-then-delete-legacy-apis \
+  principle-minimize-reader-load principle-model-the-domain principle-never-block-on-the-human \
+  principle-outcome-oriented-execution principle-prove-it-works \
+  principle-redesign-from-first-principles principle-separate-before-serializing-shared-state \
+  principle-sequence-verifiable-units principle-subtract-before-you-add \
+  principle-test-behavior-not-implementation principle-type-system-discipline recall reflect \
+  reframe setup-pstack sharpen show-me-your-work statechart swarm tdd teach technical-writing \
+  typescript-best-practices unslop why
+add cloudflare/skills -s agents-sdk artifacts basin cf-cli cloudflare cloudflare-app-bootstrap \
+  cloudflare-email-service cloudflare-one cloudflare-one-migrations durable-objects flagship \
+  frameworks-on-cloudflare gateway-workers k2 nextjs-on-cloudflare programmable-flow-protection \
+  sandbox-migrate-to-next sandbox-next sandbox-stable turnstile-spin web-perf \
+  workers-best-practices workers-development workers-profiling wrangler
+add https://github.com/cursor/plugins/tree/main/cursor-team-kit -s check-compiler-errors \
+  control-cli control-ui deslop fix-ci fix-merge-conflicts get-pr-comments loop-on-ci \
+  make-pr-easy-to-review new-branch-and-pr pr-review-canvas review-and-ship run-smoke-tests \
+  thermo-nuclear-code-quality-review verify-this weekly-review what-did-i-get-done \
+  workflow-from-chats
+add emilkowalski/skills -s animate-expo animation-vocabulary apple-design ask-emil ask-sonner \
+  break-ui choreograph emil-design-eng fix-layout-shift gestures improve-animations learn-taste \
+  mobile-native pick-ui-library prototype ui-research write-swift
+add honojs/skills -s hono hono-jsx hono-void
+add ibelick/skills -s baseline-ui component-canvas create-canvas create-design-md device-frames \
+  extract-taste filming-software find-references fixing-accessibility fixing-metadata \
+  fixing-motion-performance improve-ui photographing-software refine-taste session-reels \
+  ui-skills-root
+add jakubkrehel/skills -s afk better-accessibility better-colors better-interface better-layout \
+  better-motion better-typography better-ui better-writing break build-design explain-interface \
+  interface-review state-machine upskill variant viewport-audit
+add janestreet/agent_skills -s socratic-tutor
+add https://github.com/microsoft/playwright/tree/main/packages/playwright-core/src/tools/skills -s \
+  playwright-cli playwright-component-testing playwright-trace
+add https://github.com/reactjs/react.dev/tree/main/.claude/skills/react-expert -s react-expert
+add solidjs/solid -s agent-loops reactivity-diagnostics
+add solidjs/solid -s solid-2.0 --rename solid-2-0
+add solidjs/solid -s server-components --rename solid-server-components
+add https://github.com/stripe/ai/tree/main/skills -s connect-recommend \
+  connect-required-verification-information metronome stripe-apps stripe-best-practices \
+  stripe-bfcm-dashboard stripe-directory stripe-docs stripe-implementation-planner stripe-pay \
+  stripe-projects
+add vercel-labs/agent-skills -s vercel-composition-patterns vercel-react-best-practices \
+  vercel-react-view-transitions web-design-guidelines

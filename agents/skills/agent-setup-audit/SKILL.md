@@ -31,9 +31,8 @@ Fetch current vendor context-engineering guides, client release notes, and relev
 ## 3. Audit instructions, skills, and tool surface
 
 - **Shared instructions (`~/.agents/AGENTS.md`).** Keep one canonical file symlinked across clients with no cross-client config generator. Cut generic coding basics, duplicated rules, and docs that mirror code.
-- **Skill budgets (`~/.agents/skills/` and `~/repos/dotfiles/pi/skills/`).** Keep everyday auto-injected skills tight. Niche or workflow-only skills need both `disable-model-invocation: true` in `SKILL.md` and `allow_implicit_invocation: false` in `agents/openai.yaml` for Codex.
-- **Structural drift guards.** Every manual-only skill managed by `pstack` or `skills.sh` must be enforced in `~/repos/dotfiles/scripts/sync-pstack` or `~/repos/dotfiles/scripts/update-tools` so updates do not re-enable it.
-- **Craft skills (`~/.agents/skills/*-craft/`).** Verify `uv run ~/.agents/craft-skills/manage.py check` passes and keep each `SKILL.md` focused on real traps, not framework boilerplate.
+- **Skills.** Report what each client actually loads. Keep upstream activation defaults; do not rewrite third-party frontmatter or Codex policies. Use `update skills` for global skill updates.
+- **Craft skills (`~/.agents/skills/*-craft/`).** If the local manager exists, verify `uv run ~/.agents/craft-skills/manage.py check` passes. Keep each `SKILL.md` focused on real traps, not framework boilerplate.
 - **Tool count and idle overhead.** Keep MCP servers behind `codemode` in `~/.pi/agent/mcp.json`. Keep idle extensions at zero extra tools and zero idle system-prompt tokens (verify `/goal` and `calm-footer`).
 - **Browser and desktop CLIs.** Prefer token-efficient CLIs (`agent-browser`, `agent-desktop`) over always-on tool extensions. Do not confuse project-local `@playwright/test` in repos with a global agent browser CLI.
 

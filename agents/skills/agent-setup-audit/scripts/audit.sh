@@ -34,39 +34,19 @@ for link in \
   fi
 done
 
-section "2. Skill budgets and manual-only drift"
+section "2. Shared skill inventory"
 auto_count=0
 manual_count=0
-missing_codex_yaml=0
 for skill_md in "$AGENTS_DIR"/skills/*/SKILL.md; do
   [ -f "$skill_md" ] || continue
-  skill_dir=$(dirname "$skill_md")
-  skill_name=$(basename "$skill_dir")
   if grep -q '^disable-model-invocation: true$' "$skill_md"; then
     manual_count=$((manual_count + 1))
-    if [ ! -f "$skill_dir/agents/openai.yaml" ] || ! grep -q 'allow_implicit_invocation: false' "$skill_dir/agents/openai.yaml"; then
-      warn "Manual-only skill missing Codex agents/openai.yaml: $skill_name"
-      missing_codex_yaml=$((missing_codex_yaml + 1))
-    fi
   else
     auto_count=$((auto_count + 1))
   fi
 done
-printf 'Shared skills (~/.agents/skills): %d total (%d auto, %d manual-only, %d missing Codex yaml)\n' \
-  "$((auto_count + manual_count))" "$auto_count" "$manual_count" "$missing_codex_yaml"
-
-if [ -f "$AGENTS_DIR/.skill-lock.json" ] && [ -f "$DOTFILES/scripts/update-tools" ] && command -v jq >/dev/null 2>&1; then
-  untracked_manual=0
-  for s in $(jq -r '.skills | keys[]' "$AGENTS_DIR/.skill-lock.json"); do
-    if grep -q '^disable-model-invocation: true$' "$AGENTS_DIR/skills/$s/SKILL.md" 2>/dev/null; then
-      if ! grep -qw "$s" "$DOTFILES/scripts/update-tools"; then
-        warn "skills.sh manual-only skill not guarded in update-tools: $s"
-        untracked_manual=$((untracked_manual + 1))
-      fi
-    fi
-  done
-  [ "$untracked_manual" -eq 0 ] && echo "skills.sh manual-only guards in update-tools: OK"
-fi
+printf 'Shared skills: %d total (%d auto, %d manual by frontmatter)\n' \
+  "$((auto_count + manual_count))" "$auto_count" "$manual_count"
 
 section "3. Single-installer CLI hygiene"
 node_path=$(command -v node || true)
@@ -107,7 +87,7 @@ if command -v jq >/dev/null 2>&1; then
 fi
 
 if command -v shellcheck >/dev/null 2>&1; then
-  if shellcheck "$DOTFILES/scripts/setup-agents" "$DOTFILES/scripts/setup-editor-tools" "$DOTFILES/scripts/update-tools" "$DOTFILES/scripts/sync-pstack" "$DOTFILES/scripts/apply-rectangle"; then
+  if shellcheck "$DOTFILES/scripts/setup-agents" "$DOTFILES/scripts/setup-skills" "$DOTFILES/scripts/setup-editor-tools" "$DOTFILES/scripts/update-tools" "$DOTFILES/scripts/apply-rectangle"; then
     echo "shellcheck: PASS"
   else
     warn "shellcheck reported issues"
@@ -134,9 +114,10 @@ fi
 
 section "5. Pi live resource loader and idle footprint"
 PI_INDEX=""
+pi_version=$(pi --version 2>/dev/null || true)
 for candidate in \
-  "$HOME/Library/pnpm/store/v11/links/@earendil-works/pi-coding-agent"/*/*/node_modules/@earendil-works/pi-coding-agent/dist/index.js \
-  "$HOME/.local/share/pnpm/store/v11/links/@earendil-works/pi-coding-agent"/*/*/node_modules/@earendil-works/pi-coding-agent/dist/index.js; do
+  "$HOME/Library/pnpm/store/v11/links/@earendil-works/pi-coding-agent/$pi_version"/*/node_modules/@earendil-works/pi-coding-agent/dist/index.js \
+  "$HOME/.local/share/pnpm/store/v11/links/@earendil-works/pi-coding-agent/$pi_version"/*/node_modules/@earendil-works/pi-coding-agent/dist/index.js; do
   if [ -f "$candidate" ]; then
     PI_INDEX="$candidate"
   fi

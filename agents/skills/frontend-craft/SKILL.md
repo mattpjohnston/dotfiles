@@ -32,8 +32,10 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Default to black-box Playwright E2E tests (`test/e2e/`) for user journeys (assert persisted writes survive reload, direct navigation works, and unauthorized calls fail) when a practical local path exists; use black-box integration or component tests under `test/integration/` or `tests/` (asserting accessible outcomes, never internals, and avoiding colocated `src/**/*.test.*`) only for behavior E2E cannot cheaply isolate. Otherwise verify the closest observable behavior and disclose gaps.
+- Test UI behaviour through roles, labels and visible outcomes. Use black-box component or integration tests under `test/integration/` or `tests/` for interactions. Control external responses at the network boundary. Keep tests out of `src/`.
+- Use Playwright (`test/e2e/`) for browser behaviour, wiring and critical journeys such as direct navigation and persistence after reload. Verify denied requests at the server boundary. Cover input variants at the cheapest public boundary that catches the fault.
 - For SSR changes, verify initial response, hydration, client navigation, console errors, and keyboard/a11y basics.
+- For changing lists or forms, use the rendered page with a slow response. Refresh or retry mid-task and continue by keyboard. Check which item the next action affects, what input survived and where focus landed. Test the transition even when both end states look right.
 - Run the repo's relevant checks (typecheck, lint, format, tests, e2e, build as scoped to the change) and report exact commands and outcomes.
 
 ## Related

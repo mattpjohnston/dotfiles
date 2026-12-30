@@ -30,13 +30,23 @@ link_path() {
 for doc in AGENTS.md ci-and-verification.md shell-tools.md stacks.md; do
   link_path "$agents_src/$doc" "$agents_dst/$doc"
 done
-link_path "$agents_src/runtime/pi.md" "$agents_dst/runtime/pi.md"
+for doc in pi.md opencode.md; do
+  link_path "$agents_src/runtime/$doc" "$agents_dst/runtime/$doc"
+done
+for client in claude codex; do
+  for role in "$agents_src/$client"/*; do
+    link_path "$role" "$HOME/.$client/agents/${role##*/}"
+  done
+done
 link_path "$repo/scripts/lint-test-layout" "$HOME/.local/bin/lint-test-layout"
 link_path "$repo/scripts/agent-scorecard" "$HOME/.local/bin/agent-scorecard"
 if [ -x "$HOME/repos/repo-seed/scripts/project-check" ]; then
   link_path "$HOME/repos/repo-seed/scripts/project-check" "$HOME/.local/bin/project-check"
 fi
 link_path "$repo/scripts/project-qa" "$HOME/.local/bin/project-qa"
+if [ "$(uname -s)" = Darwin ]; then
+  link_path "$repo/scripts/update-tools" "$HOME/.local/bin/update"
+fi
 if [ "$(uname -s)" = Linux ]; then
   link_path "$repo/scripts/bg-compute" "$HOME/.local/bin/bg-compute"
   link_path "$repo/scripts/compute-workspace" "$HOME/.local/bin/compute-workspace"
@@ -53,15 +63,24 @@ for client_doc in \
   link_path "$agents_dst/AGENTS.md" "$client_doc"
 done
 
-for skill_dir in "$agents_src"/skills/*; do
-  [ -d "$skill_dir" ] || continue
-  skill_name=$(basename "$skill_dir")
+for skill_dir in "$agents_src"/skills/* "$HOME/Code/rex-agents/skills/rex-agents"; do
+  [ -f "$skill_dir/SKILL.md" ] || continue
+  skill_name=${skill_dir##*/}
   link_path "$skill_dir" "$agents_dst/skills/$skill_name"
+  link_path "$agents_dst/skills/$skill_name" "$HOME/.claude/skills/$skill_name"
+  link_path "$agents_dst/skills/$skill_name" "$HOME/.gemini/config/skills/$skill_name"
 done
+
+if [ -f "$agents_dst/skills/poteto-mode/worker.md" ] && [ ! -L "$agents_dst/qa-worker.md" ]; then
+  link_path "$agents_dst/skills/poteto-mode/worker.md" "$agents_dst/qa-worker.md"
+fi
+if [ -x "$HOME/Code/rex-agents/bin/rex-agents.mjs" ] && ! command -v rex-agents >/dev/null; then
+  link_path "$HOME/Code/rex-agents/bin/rex-agents.mjs" "$HOME/.local/bin/rex-agents"
+fi
 
 mkdir -p "$pi_dst"
 for tpl in settings.json models.json; do
-  if [ ! -e "$pi_dst/$tpl" ]; then
+  if [ ! -e "$pi_dst/$tpl" ] && [ ! -L "$pi_dst/$tpl" ]; then
     cp "$repo/pi/templates/$tpl" "$pi_dst/$tpl"
     printf 'copy %s -> %s\n' "$repo/pi/templates/$tpl" "$pi_dst/$tpl"
   fi

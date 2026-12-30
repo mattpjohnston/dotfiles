@@ -33,7 +33,7 @@ Apply to the change at hand; repo instructions win.
 
 ## Verification
 
-- Test black-box E2E first; for package-level tests use external test packages (`package <name>_test`) with table-driven subtests (`t.Run`, `t.TempDir()`, `t.Cleanup()`, `t.Helper()`) against real local state and `httptest.NewServer` rather than internal white-box tests or mocks.
+- Test black-box through external packages (`package <name>_test`). Use table-driven subtests (`t.Run`, `t.Helper()`) for exported rules, real local state (`t.TempDir()`, `t.Cleanup()`) or `httptest.NewServer` for integrations, and the built binary for wiring and critical journeys.
 - Always run `go test -race ./...` on concurrent code, plus `go vet ./...` and `golangci-lint run` when configured; report exact commands and outcomes.
 
 ## Related

@@ -1,5 +1,8 @@
 {
   "$schema": "https://pi.dev/schemas/settings.schema.json",
+  "defaultProvider": "openai",
+  "defaultModel": "gpt-6.3-astra",
+  "defaultThinkingLevel": "high",
   "quietStartup": true,
   "collapseChangelog": true,
   "theme": "system/system",
@@ -19,14 +22,22 @@
   },
   "cacheWarming": "idle",
   "modelThinkingLevels": {
-    "openai/gpt-6.2-sol": "medium",
+    "openai/gpt-6.3-astra": "high",
+    "openai/gpt-6.2-sol": "low",
+    "openai/gpt-6.2-astra": "medium",
+    "anthropic/claude-opus-5-6": "medium",
+    "anthropic/claude-sonnet-5-6": "medium",
     "anthropic/claude-opus-5-5": "medium",
-    "anthropic/claude-fable-5-2": "high",
+    "anthropic/claude-fable-5-2": "medium",
+    "claude-bridge/claude-opus-5-6": "medium",
+    "claude-bridge/claude-sonnet-5-6": "medium",
     "claude-bridge/claude-opus-5-5": "medium",
-    "claude-bridge/claude-fable-5-2": "high",
+    "claude-bridge/claude-fable-5-2": "medium",
     "google-ai-ultra/gemini-4-neon": "high",
+    "google-ai-ultra/gemini-helium": "high",
     "google-ai-ultra/gemini-4-carbon": "medium",
     "xai/grok-4.7": "high",
+    "openrouter/google/gemini-4-neon": "high",
     "openrouter/google/gemini-4-carbon": "medium"
   },
   "compaction": {
@@ -36,8 +47,17 @@
       "openai/gpt-6.2-sol": {
         "reserveTokens": 50000
       },
+      "openai/gpt-6.3-astra": {
+        "reserveTokens": 27200
+      },
       "openai/gpt-6.2-astra": {
         "reserveTokens": 27200
+      },
+      "anthropic/claude-opus-5-6": {
+        "reserveTokens": 633000
+      },
+      "anthropic/claude-sonnet-5-6": {
+        "reserveTokens": 633000
       },
       "anthropic/claude-opus-5-5": {
         "reserveTokens": 633000
@@ -52,6 +72,9 @@
         "reserveTokens": 633000
       },
       "google-ai-ultra/gemini-4-neon": {
+        "reserveTokens": 536576
+      },
+      "google-ai-ultra/gemini-helium": {
         "reserveTokens": 536576
       },
       "google-ai-ultra/gemini-4-carbon": {
