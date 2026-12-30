@@ -1,8 +1,20 @@
 #!/usr/bin/env bash
-# Manage the two throwaway test VMs on ws: linux-vm and windows-vm.
+# Manage the two throwaway test VMs on ws (linux-vm and windows-vm) through gantryd.
 set -euo pipefail
 
-root=/var/lib/libvirt/images
+state_dir="${GANTRY_STATE_DIR:-/var/tmp/gantry}"
+templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+known_hosts="$HOME/.ssh/known_hosts.vms"
+tmp_out=""
+forwarded_args=()
+state_dir_arg_invalid=false
+
+cleanup_tmp() {
+  if [ -n "${tmp_out:-}" ]; then
+    rm -f -- "$tmp_out"
+  fi
+}
+trap cleanup_tmp EXIT
 
 usage() {
   cat <<'EOF'
@@ -10,7 +22,7 @@ usage: vm <command> [linux|windows]
 
   list                     show both VMs
   start <vm>               start it and wait for SSH
-  stop <vm>                shut it down cleanly
+  stop <vm>                stop it and discard its disposable disk
   reset <vm>               discard every change and return to the clean base
   screenshot <vm> <file>   save the screen as a PNG
 
@@ -19,92 +31,439 @@ EOF
 }
 
 die() { echo "vm: $*" >&2; exit 1; }
-# shellcheck disable=SC2032,SC2033 # sudo runs the real virsh
-virsh() { sudo -n virsh -q -c qemu:///system "$@"; }
+
+find_gantry() {
+  if [ -n "${GANTRY_BIN:-}" ]; then
+    printf '%s\n' "$GANTRY_BIN"
+  elif command -v gantry >/dev/null 2>&1; then
+    command -v gantry
+  elif [ -x "$HOME/.local/bin/gantry" ]; then
+    printf '%s\n' "$HOME/.local/bin/gantry"
+  elif [ -x /home/matt/repos/gantry/target/release/gantry ]; then
+    printf '%s\n' /home/matt/repos/gantry/target/release/gantry
+  else
+    die "gantry binary not found; set GANTRY_BIN or install ~/.local/bin/gantry"
+  fi
+}
+
+has_help_flag() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --) return 1 ;;
+      --help | -h*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+extract_state_dir_args() {
+  forwarded_args=()
+  state_dir_arg_invalid=false
+  local has_state_dir=false
+  local after_dd=false
+  local candidate=""
+  local args=("$@")
+  local argc=$#
+  local i=0 arg val next_i
+  while ((i < argc)); do
+    arg="${args[i]}"
+    if $after_dd; then
+      forwarded_args+=("$arg")
+      i=$((i + 1))
+      continue
+    fi
+    case "$arg" in
+      --)
+        after_dd=true
+        forwarded_args+=("$arg")
+        i=$((i + 1))
+        ;;
+      --state-dir)
+        next_i=$((i + 1))
+        if ((next_i >= argc)) || [ -z "${args[next_i]}" ] || [[ "${args[next_i]}" == -* ]]; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
+        fi
+        if $has_state_dir; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
+        fi
+        candidate="${args[next_i]}"
+        has_state_dir=true
+        i=$((i + 2))
+        ;;
+      --state-dir=*)
+        val="${arg#--state-dir=}"
+        if [ -z "$val" ] || [[ "$val" == -* ]] || $has_state_dir; then
+          state_dir_arg_invalid=true
+          forwarded_args=("$@")
+          return 0
+        fi
+        candidate="$val"
+        has_state_dir=true
+        i=$((i + 1))
+        ;;
+      *)
+        forwarded_args+=("$arg")
+        i=$((i + 1))
+        ;;
+    esac
+  done
+  if $has_state_dir; then
+    state_dir="$candidate"
+  fi
+  if [ -n "$state_dir" ] && command -v realpath >/dev/null 2>&1; then
+    state_dir=$(realpath -m -- "$state_dir")
+  fi
+  templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+}
 
 select_vm() {
   case "${1:-}" in
-    linux | linux-vm) name=linux-vm ip=192.168.122.10 ;;
-    windows | windows-vm) name=windows-vm ip=192.168.122.11 ;;
+    linux | linux-vm) name=linux-vm ;;
+    windows | windows-vm) name=windows-vm ;;
     *) usage >&2; exit 2 ;;
   esac
 }
 
-state() { virsh domstate "$name" | head -n 1; }
-
-start() {
-  # One lock for both VMs, so two starts cannot claim the same free memory.
-  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/vm-start.lock"
-  flock 9
-  case "$(state)" in
-    running) ;;
-    "shut off")
-      # Overcommitting memory has frozen this desktop before, so fail instead.
-      # 1 GiB spare was not enough: on 2026-12-27 windows-vm passed the check and
-      # builds already running used up the rest, freezing ws for over 7 minutes.
-      local need have claimed spare=4
-      need=$(virsh dominfo "$name" | awk '/^Max memory/ {print $3}')
-      # A running VM may still grow to its full size, so that memory is spoken for.
-      # Read it before free memory: a VM growing in between then only makes this stricter.
-      claimed=$(virsh domstats --state --balloon --list-running |
-        awk -F= '/balloon.maximum/ {max += $2} /balloon.rss/ {rss += $2} END {print (max > rss) ? max - rss : 0}')
-      have=$(($(awk '/^MemAvailable/ {print $2}' /proc/meminfo) - claimed))
-      ((have > need + spare * 1048576)) ||
-        die "$name needs $((need / 1048576)) GiB plus $spare GiB spare; only $((have > 0 ? have / 1048576 : 0)) GiB is free to use. Stop the other VM or a build first."
-      virsh start "$name" >&2
-      ;;
-    *) die "$name is $(state); run: vm stop $name" ;;
-  esac
-  flock -u 9
-  exec 9>&-
-  local deadline=$((SECONDS + 240))
-  until [ -n "$(ssh-keyscan -T 2 "$ip" 2>/dev/null)" ]; do
-    ((SECONDS < deadline)) || die "$name did not answer SSH within 4 minutes; try: vm screenshot $name /tmp/$name.png"
-    sleep 1
+screenshot_has_output() {
+  local i=0 argc=$# arg
+  local args=("$@")
+  while ((i < argc)); do
+    arg="${args[i]}"
+    case "$arg" in
+      --)
+        ((i + 1 < argc)) && return 0
+        return 1
+        ;;
+      --source | --socket)
+        ((i + 1 < argc)) || return 1
+        [[ "${args[i + 1]}" == -* ]] && return 1
+        i=$((i + 2))
+        ;;
+      --source=* | --socket=* | --json)
+        i=$((i + 1))
+        ;;
+      -*)
+        return 1
+        ;;
+      *)
+        return 0
+        ;;
+    esac
   done
+  return 1
 }
 
-stop() {
-  [ "$(state)" = "shut off" ] && return
-  virsh shutdown "$name" >&2
-  local deadline=$((SECONDS + 120))
-  until [ "$(state)" = "shut off" ]; do
-    ((SECONDS < deadline)) || die "$name is still shutting down after 2 minutes; force it with: sudo virsh destroy $name"
-    sleep 1
-  done
+ensure_state_dir() {
+  mkdir -p "$state_dir"
+  chmod 700 "$state_dir"
 }
 
-reset() {
-  local dir=$root/$name uuid
-  sudo -n test -f "$dir/base.qcow2" || die "$dir/base.qcow2 is missing"
-  [ "$(state)" = "shut off" ] || virsh destroy "$name" >&2
-  sudo -n rm -f "$dir/disk.qcow2"
-  sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qcow2"
-  # Firmware variables and the TPM belong to the same point in time as the disk.
-  if sudo -n test -f "$dir/base-nvram.qcow2"; then
-    sudo -n cp "$dir/base-nvram.qcow2" "$dir/nvram.qcow2"
-    uuid=$(virsh domuuid "$name" | head -n 1)
-    [ -n "$uuid" ] || die "could not read the $name UUID"
-    sudo -n rm -rf "/var/lib/libvirt/swtpm/$uuid"
-    sudo -n cp -a "$dir/base-tpm" "/var/lib/libvirt/swtpm/$uuid"
+ensure_known_hosts_dir() {
+  local dir
+  dir=$(dirname "$known_hosts")
+  if [ ! -d "$dir" ]; then
+    mkdir -p "$dir"
+    chmod 700 "$dir"
   fi
-  echo "$name is back to its clean base."
 }
+
+clear_host_key_locked() {
+  [ -f "$known_hosts" ] || return 0
+  local err
+  if ! err=$(ssh-keygen -R "$name" -f "$known_hosts" 2>&1); then
+    die "failed to clear known_hosts entry for $name: $err"
+  fi
+}
+
+sync_host_key_for_lease() {
+  local lease_id="$1"
+  local lock="${known_hosts}.lock"
+  local marker="${known_hosts}.${name}.lease"
+  local expected="${state_dir}"$'\t'"${lease_id}"
+  local prev tmp
+  ensure_known_hosts_dir
+  (
+    flock -w 10 9 || die "timed out waiting for known_hosts lock"
+    prev=""
+    if [ -f "$marker" ]; then
+      IFS= read -r prev < "$marker" || true
+    fi
+    if [ "$prev" != "$expected" ]; then
+      clear_host_key_locked
+      tmp=$(mktemp "${known_hosts}.${name}.lease.XXXXXX")
+      if ! { printf '%s\n' "$expected" > "$tmp" && mv -f "$tmp" "$marker"; }; then
+        rm -f "$tmp"
+        die "failed to update host key marker for $name"
+      fi
+    fi
+  ) 9>"$lock"
+}
+
+clear_host_key_and_marker() {
+  local lock="${known_hosts}.lock"
+  local marker="${known_hosts}.${name}.lease"
+  ensure_known_hosts_dir
+  (
+    flock -w 10 9 || die "timed out waiting for known_hosts lock"
+    clear_host_key_locked
+    rm -f "$marker"
+  ) 9>"$lock"
+}
+
+parse_start_lease_id() {
+  python3 -c '
+import json, pathlib, re, sys
+
+def reject_constant(val):
+    raise ValueError(f"non-standard JSON constant {val!r}")
+
+try:
+    raw = pathlib.Path(sys.argv[1]).read_bytes()
+    if b"\x00" in raw:
+        raise ValueError("embedded NUL byte")
+    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    if not isinstance(data, dict):
+        raise ValueError("expected object")
+    if data.get("ssh_ready") is not True:
+        raise ValueError("did not report ssh_ready: true")
+    lease_id = data.get("lease_id")
+    if not isinstance(lease_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", lease_id):
+        raise ValueError("invalid or missing lease_id")
+except Exception as exc:
+    sys.stderr.write(f"vm: invalid JSON response from gantry vm start: {exc}\n")
+    sys.exit(1)
+print(lease_id)
+' "$1"
+}
+
+parse_reset_ok() {
+  python3 -c '
+import json, pathlib, sys
+
+def reject_constant(val):
+    raise ValueError(f"non-standard JSON constant {val!r}")
+
+try:
+    raw = pathlib.Path(sys.argv[1]).read_bytes()
+    if b"\x00" in raw:
+        raise ValueError("embedded NUL byte")
+    data = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+    if not isinstance(data, dict):
+        raise ValueError("expected object")
+    if data.get("action") != "reset" or data.get("vm") != sys.argv[2]:
+        raise ValueError("unexpected action or vm")
+except Exception as exc:
+    sys.stderr.write(f"vm: invalid JSON response from gantry vm reset: {exc}\n")
+    sys.exit(1)
+' "$1" "$2"
+}
+
+ping_daemon() {
+  local secs="${1:-1}"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1s "${secs}s" "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1
+  else
+    python3 -c '
+import subprocess, sys
+try:
+    rc = subprocess.run(
+        sys.argv[2:],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=float(sys.argv[1]),
+    ).returncode
+except subprocess.TimeoutExpired:
+    rc = 124
+except Exception:
+    rc = 1
+sys.exit(rc)
+' "$secs" "$gantry" daemon ping --state-dir "$state_dir"
+  fi
+}
+
+systemd_unit_name() {
+  if [ "$state_dir" = "/var/tmp/gantry" ]; then
+    printf 'gantryd\n'
+  else
+    local hash
+    hash=$(printf '%s' "$state_dir" | sha256sum | cut -c1-12)
+    printf 'gantryd-%s\n' "$hash"
+  fi
+}
+
+ensure_daemon() {
+  if ping_daemon 1; then
+    return 0
+  fi
+  ensure_state_dir
+  local unit launch_err deadline
+  (
+    flock -w 10 9 || die "timed out waiting for gantryd startup lock"
+    if ping_daemon 1 9>&-; then
+      exit 0
+    fi
+    if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1 9>&-; then
+      unit=$(systemd_unit_name)
+      systemctl --user reset-failed "$unit" >/dev/null 2>&1 9>&- || true
+      if ! launch_err=$(systemd-run --user --quiet --collect --unit="$unit" \
+        --description="Gantry VM lease daemon ($state_dir)" \
+        -- "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
+        </dev/null 2>&1 >/dev/null 9>&-); then
+        die "failed to start $unit via systemd-run: $launch_err"
+      fi
+    else
+      nohup "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
+        </dev/null >>"$state_dir/gantryd.log" 2>&1 9>&- &
+    fi
+    deadline=$((SECONDS + 5))
+    until ping_daemon 1 9>&-; do
+      ((SECONDS < deadline)) || die "gantryd did not start within 5 seconds"
+      sleep 0.1
+    done
+  ) 9>"$state_dir/.gantryd-start.lock"
+}
+
+gantry=$(find_gantry)
 
 case "${1:-}" in
-  list) virsh list --all ;;
-  start) select_vm "${2:-}"; start; echo "$name is ready: ssh $name" ;;
-  stop) select_vm "${2:-}"; stop; echo "$name is off." ;;
-  reset) select_vm "${2:-}"; reset ;;
+  list)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm list --help
+    fi
+    extract_state_dir_args "${@:2}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm list "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    exec "$gantry" vm list --state-dir "$state_dir" "${forwarded_args[@]}"
+    ;;
+  start)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm start --help
+    fi
+    select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm start "$name" "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    raw_json=false
+    for arg in "${forwarded_args[@]}"; do
+      [ "$arg" = "--" ] && break
+      [ "$arg" = "--json" ] && raw_json=true
+    done
+    cmd=("$gantry" vm start "$name" --state-dir "$state_dir")
+    if ! $raw_json; then
+      cmd+=(--json)
+    fi
+    cmd+=("${forwarded_args[@]}")
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
+    rc=0
+    "${cmd[@]}" >"$tmp_out" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      if $raw_json && [ -s "$tmp_out" ]; then
+        cat "$tmp_out"
+      fi
+      exit "$rc"
+    fi
+    lease_id=$(parse_start_lease_id "$tmp_out")
+    sync_host_key_for_lease "$lease_id"
+    if $raw_json; then
+      cat "$tmp_out"
+    else
+      printf '%s is ready: ssh %s\n' "$name" "$name"
+    fi
+    ;;
+  stop)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm stop --help
+    fi
+    select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm stop "$name" "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
+    ;;
+  reset)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm reset --help
+    fi
+    select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm reset "$name" "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    raw_json=false
+    for arg in "${forwarded_args[@]}"; do
+      [ "$arg" = "--" ] && break
+      [ "$arg" = "--json" ] && raw_json=true
+    done
+    cmd=("$gantry" vm reset "$name" --state-dir "$state_dir")
+    if ! $raw_json; then
+      cmd+=(--json)
+    fi
+    cmd+=("${forwarded_args[@]}")
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
+    rc=0
+    "${cmd[@]}" >"$tmp_out" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      if $raw_json && [ -s "$tmp_out" ]; then
+        cat "$tmp_out"
+      fi
+      exit "$rc"
+    fi
+    parse_reset_ok "$tmp_out" "$name"
+    clear_host_key_and_marker
+    if $raw_json; then
+      cat "$tmp_out"
+    else
+      printf '%s is back to its clean base.\n' "$name"
+    fi
+    ;;
   screenshot)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm screenshot --help
+    fi
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
-    tmp=$(mktemp -d)
-    trap 'sudo -n rm -rf "$tmp"' EXIT
-    virsh screenshot "$name" "$tmp/screen" >/dev/null
-    sudo -n cat "$tmp/screen" | magick - "png:$3"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid || ! screenshot_has_output "${forwarded_args[@]}"; then
+      exec "$gantry" vm screenshot "$name" "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    exec "$gantry" vm screenshot "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
     ;;
-  proxy) select_vm "${2:-}"; start; exec nc "$ip" 22 ;; # used by ~/.ssh/config
+  proxy)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm proxy --help
+    fi
+    select_vm "${2:-}"
+    extract_state_dir_args "${@:3}"
+    if $state_dir_arg_invalid; then
+      exec "$gantry" vm proxy "$name" "${forwarded_args[@]}"
+    fi
+    ensure_daemon
+    tmp_out=$(mktemp "${TMPDIR:-/var/tmp}/vm-out.XXXXXX")
+    rc=0
+    "$gantry" vm start "$name" --state-dir "$state_dir" --json "${forwarded_args[@]}" >"$tmp_out" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      exit "$rc"
+    fi
+    lease_id=$(parse_start_lease_id "$tmp_out")
+    rm -f -- "$tmp_out"
+    tmp_out=""
+    sync_host_key_for_lease "$lease_id"
+    exec "$gantry" vm proxy "$name" --state-dir "$state_dir" "${forwarded_args[@]}"
+    ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
