@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Manage the two throwaway test VMs on ws: linux-vm and windows-vm.
+# Manage the two throwaway test VMs on ws (linux-vm and windows-vm) through gantryd.
 set -euo pipefail
 
-root=/var/lib/libvirt/images
+state_dir="${GANTRY_STATE_DIR:-/var/tmp/gantry}"
+templates_dir="${GANTRY_TEMPLATES_DIR:-$state_dir/templates}"
+known_hosts="$HOME/.ssh/known_hosts.vms"
 
 usage() {
   cat <<'EOF'
@@ -10,7 +12,7 @@ usage: vm <command> [linux|windows]
 
   list                     show both VMs
   start <vm>               start it and wait for SSH
-  stop <vm>                shut it down cleanly
+  stop <vm>                stop it and discard its disposable disk
   reset <vm>               discard every change and return to the clean base
   screenshot <vm> <file>   save the screen as a PNG
 
@@ -19,92 +21,121 @@ EOF
 }
 
 die() { echo "vm: $*" >&2; exit 1; }
-# shellcheck disable=SC2032,SC2033 # sudo runs the real virsh
-virsh() { sudo -n virsh -q -c qemu:///system "$@"; }
+
+find_gantry() {
+  if [ -n "${GANTRY_BIN:-}" ]; then
+    printf '%s\n' "$GANTRY_BIN"
+  elif command -v gantry >/dev/null 2>&1; then
+    command -v gantry
+  elif [ -x "$HOME/.local/bin/gantry" ]; then
+    printf '%s\n' "$HOME/.local/bin/gantry"
+  elif [ -x /home/matt/repos/gantry/target/release/gantry ]; then
+    printf '%s\n' /home/matt/repos/gantry/target/release/gantry
+  else
+    die "gantry binary not found; set GANTRY_BIN or install ~/.local/bin/gantry"
+  fi
+}
 
 select_vm() {
   case "${1:-}" in
-    linux | linux-vm) name=linux-vm ip=192.168.122.10 ;;
-    windows | windows-vm) name=windows-vm ip=192.168.122.11 ;;
+    linux | linux-vm) name=linux-vm ;;
+    windows | windows-vm) name=windows-vm ;;
     *) usage >&2; exit 2 ;;
   esac
 }
 
-state() { virsh domstate "$name" | head -n 1; }
+clear_host_key() {
+  [ -f "$known_hosts" ] || return 0
+  ssh-keygen -R "$name" -f "$known_hosts" >/dev/null 2>&1 || true
+}
 
-start() {
-  # One lock for both VMs, so two starts cannot claim the same free memory.
-  exec 9>"${XDG_RUNTIME_DIR:-/tmp}/vm-start.lock"
+is_created() {
+  python3 -c 'import json, sys; sys.exit(0 if json.loads(sys.argv[1]).get("created") is True else 1)' "$1"
+}
+
+ensure_daemon() {
+  if "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; then
+    return 0
+  fi
+  exec 9>"${XDG_RUNTIME_DIR:-/var/tmp}/gantryd-start-${UID}.lock"
   flock 9
-  case "$(state)" in
-    running) ;;
-    "shut off")
-      # Overcommitting memory has frozen this desktop before, so fail instead.
-      # 1 GiB spare was not enough: on 2026-12-27 windows-vm passed the check and
-      # builds already running used up the rest, freezing ws for over 7 minutes.
-      local need have claimed spare=4
-      need=$(virsh dominfo "$name" | awk '/^Max memory/ {print $3}')
-      # A running VM may still grow to its full size, so that memory is spoken for.
-      # Read it before free memory: a VM growing in between then only makes this stricter.
-      claimed=$(virsh domstats --state --balloon --list-running |
-        awk -F= '/balloon.maximum/ {max += $2} /balloon.rss/ {rss += $2} END {print (max > rss) ? max - rss : 0}')
-      have=$(($(awk '/^MemAvailable/ {print $2}' /proc/meminfo) - claimed))
-      ((have > need + spare * 1048576)) ||
-        die "$name needs $((need / 1048576)) GiB plus $spare GiB spare; only $((have > 0 ? have / 1048576 : 0)) GiB is free to use. Stop the other VM or a build first."
-      virsh start "$name" >&2
-      ;;
-    *) die "$name is $(state); run: vm stop $name" ;;
-  esac
+  if ! "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; then
+    mkdir -p "$state_dir"
+    chmod 700 "$state_dir"
+    if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
+      systemctl --user reset-failed gantryd >/dev/null 2>&1 || true
+      systemd-run --user --quiet --collect --unit=gantryd \
+        --description="Gantry VM lease daemon" \
+        -- "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
+        </dev/null >/dev/null 2>&1 9>&- || true
+    else
+      nohup "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
+        </dev/null >>"$state_dir/gantryd.log" 2>&1 9>&- &
+    fi
+    local deadline=$((SECONDS + 5))
+    until "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; do
+      ((SECONDS < deadline)) || die "gantryd did not start within 5 seconds"
+      sleep 0.1
+    done
+  fi
   flock -u 9
   exec 9>&-
-  local deadline=$((SECONDS + 240))
-  until [ -n "$(ssh-keyscan -T 2 "$ip" 2>/dev/null)" ]; do
-    ((SECONDS < deadline)) || die "$name did not answer SSH within 4 minutes; try: vm screenshot $name /tmp/$name.png"
-    sleep 1
-  done
 }
 
-stop() {
-  [ "$(state)" = "shut off" ] && return
-  virsh shutdown "$name" >&2
-  local deadline=$((SECONDS + 120))
-  until [ "$(state)" = "shut off" ]; do
-    ((SECONDS < deadline)) || die "$name is still shutting down after 2 minutes; force it with: sudo virsh destroy $name"
-    sleep 1
-  done
-}
-
-reset() {
-  local dir=$root/$name uuid
-  sudo -n test -f "$dir/base.qcow2" || die "$dir/base.qcow2 is missing"
-  [ "$(state)" = "shut off" ] || virsh destroy "$name" >&2
-  sudo -n rm -f "$dir/disk.qcow2"
-  sudo -n qemu-img create -q -f qcow2 -b "$dir/base.qcow2" -F qcow2 "$dir/disk.qcow2"
-  # Firmware variables and the TPM belong to the same point in time as the disk.
-  if sudo -n test -f "$dir/base-nvram.qcow2"; then
-    sudo -n cp "$dir/base-nvram.qcow2" "$dir/nvram.qcow2"
-    uuid=$(virsh domuuid "$name" | head -n 1)
-    [ -n "$uuid" ] || die "could not read the $name UUID"
-    sudo -n rm -rf "/var/lib/libvirt/swtpm/$uuid"
-    sudo -n cp -a "$dir/base-tpm" "/var/lib/libvirt/swtpm/$uuid"
-  fi
-  echo "$name is back to its clean base."
-}
+gantry=$(find_gantry)
 
 case "${1:-}" in
-  list) virsh list --all ;;
-  start) select_vm "${2:-}"; start; echo "$name is ready: ssh $name" ;;
-  stop) select_vm "${2:-}"; stop; echo "$name is off." ;;
-  reset) select_vm "${2:-}"; reset ;;
+  list)
+    ensure_daemon
+    exec "$gantry" vm list --state-dir "$state_dir" "${@:2}"
+    ;;
+  start)
+    select_vm "${2:-}"
+    ensure_daemon
+    raw_json=false
+    start_args=("${@:3}")
+    for arg in "${start_args[@]}"; do
+      [ "$arg" = "--json" ] && raw_json=true
+    done
+    if ! $raw_json; then
+      start_args+=(--json)
+    fi
+    out=$("$gantry" vm start "$name" --state-dir "$state_dir" "${start_args[@]}")
+    if is_created "$out"; then
+      clear_host_key
+    fi
+    if $raw_json; then
+      printf '%s\n' "$out"
+    else
+      printf '%s is ready: ssh %s\n' "$name" "$name"
+    fi
+    ;;
+  stop)
+    select_vm "${2:-}"
+    ensure_daemon
+    exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${@:3}"
+    ;;
+  reset)
+    select_vm "${2:-}"
+    ensure_daemon
+    "$gantry" vm reset "$name" --state-dir "$state_dir" "${@:3}"
+    clear_host_key
+    ;;
   screenshot)
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
-    tmp=$(mktemp -d)
-    trap 'sudo -n rm -rf "$tmp"' EXIT
-    virsh screenshot "$name" "$tmp/screen" >/dev/null
-    sudo -n cat "$tmp/screen" | magick - "png:$3"
+    ensure_daemon
+    exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${@:4}"
     ;;
-  proxy) select_vm "${2:-}"; start; exec nc "$ip" 22 ;; # used by ~/.ssh/config
+  proxy)
+    select_vm "${2:-}"
+    ensure_daemon
+    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json)
+    if is_created "$out"; then
+      clear_host_key
+    fi
+    exec "$gantry" vm proxy "$name" --state-dir "$state_dir"
+    ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac
