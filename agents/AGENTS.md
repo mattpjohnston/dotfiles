@@ -5,7 +5,8 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 ## Working method
 
 - Start with the current model, native tools, and the user's workflow. Ordinary tasks need no mandatory plan, ceremony, delegation, or skill bundle.
-- Agree on the smallest useful outcome and the failure that would most damage trust. Distinguish hypothesis, proof and empirical evidence. Model agreement is not proof.
+- Never trade craft for speed. Cut scope or move the date. Agree on the smallest useful outcome and the failure that would most damage trust before choosing an approach.
+- Distinguish hypothesis, proof and empirical evidence. Model agreement is not proof.
 - For resumable multi-session work, keep a short `brief.md` and `progress.md` (kept out of git in code repos and removed once landed). On resume, inspect actual artifacts and receipts before repeating external effects.
 - Delegate only separable work with clear scope and checks; isolate concurrent writers.
 - Get one review of the finished head from outside the author's model family. Block on a user-facing bug, a security hole within the project's threat model, a committed secret, a check weakened without a dated reason, a failed gate, a shipped doc made wrong, or a craft defect as defined below. Cite the run, line, or artifact. After fixes, one reviewer checks those fixes at the new head. Collect non-blockers in one follow-up issue. If the same finding fails twice, test the premise or escalate.
@@ -39,8 +40,8 @@ These rules apply in every repo unless the repo's own AGENTS.md says otherwise. 
 
 ## Quality, craft, and verification
 
-- Cut scope before quality. For consequential choices, compare the simplest viable design with a strong product or platform example. Explain what gets easier for users or maintainers.
-- Use the repo's `verify-<app>` skill or drive the real entry point directly and say so. Use realistic inputs in a safe environment. Check normal use, repeat use and recovery from a likely failure where applicable. Inspect the result yourself and attach concise evidence to the PR.
+- Exercise taste by comparison. For consequential choices, try the simplest viable design and compare it with an excellent example from the product or platform. Explain what your choice makes easier for the user or maintainer.
+- Use the repo's `verify-<app>` skill or drive the real entry point directly and say so. Work as the intended user would, with realistic inputs in a safe environment. Check normal use, repeated use and recovery from a likely failure where applicable. Inspect the result yourself. Show the smallest useful evidence (a transcript, recording, diff or measurement) and attach it to the PR.
 - A craft defect is avoidable friction in the changed path or needless complexity in the diff. Point to the consequence, such as lost focus after retry, an error that leaves the next step unclear, or a rule the next maintainer must update twice. Personal preference alone carries no veto.
 - As author, resolve craft defects and verify the changed behaviour before requesting final review, even where the repo limits what reviewers can block. Recheck each fix. Never declare completion or merge with either obligation outstanding, even with green CI or a follow-up issue.
 - Label experiments and unverified claims; maintain an explicit threat model and realistic-failure boundary per project.
