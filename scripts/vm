@@ -36,6 +36,17 @@ find_gantry() {
   fi
 }
 
+has_help_flag() {
+  local arg
+  for arg in "$@"; do
+    case "$arg" in
+      --) return 1 ;;
+      -h | --help) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 select_vm() {
   case "${1:-}" in
     linux | linux-vm) name=linux-vm ;;
@@ -44,66 +55,169 @@ select_vm() {
   esac
 }
 
-clear_host_key() {
-  [ -f "$known_hosts" ] || return 0
-  ssh-keygen -R "$name" -f "$known_hosts" >/dev/null 2>&1 || true
+ensure_state_dir() {
+  mkdir -p "$state_dir"
+  chmod 700 "$state_dir"
 }
 
-is_created() {
-  python3 -c 'import json, sys; sys.exit(0 if json.loads(sys.argv[1]).get("created") is True else 1)' "$1"
+known_hosts_lock_path() {
+  if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+    printf '%s/gantry-known-hosts.lock\n' "$XDG_RUNTIME_DIR"
+  else
+    printf '%s/.known-hosts.lock\n' "$state_dir"
+  fi
+}
+
+clear_host_key_locked() {
+  [ -f "$known_hosts" ] || return 0
+  local err
+  if ! err=$(ssh-keygen -R "$name" -f "$known_hosts" 2>&1); then
+    die "failed to clear known_hosts entry for $name: $err"
+  fi
+}
+
+sync_host_key_for_lease() {
+  local lease_id="$1"
+  local marker="$state_dir/.vm-hostkey-${name}.lease"
+  local lock prev tmp
+  ensure_state_dir
+  lock=$(known_hosts_lock_path)
+  (
+    flock -w 10 9 || die "timed out waiting for known_hosts lock"
+    prev=""
+    if [ -f "$marker" ]; then
+      IFS= read -r prev < "$marker" || true
+    fi
+    if [ "$prev" != "$lease_id" ]; then
+      clear_host_key_locked
+      tmp=$(mktemp "$state_dir/.vm-hostkey-${name}.XXXXXX")
+      if ! { printf '%s\n' "$lease_id" > "$tmp" && mv -f "$tmp" "$marker"; }; then
+        rm -f "$tmp"
+        die "failed to update host key marker for $name"
+      fi
+    fi
+  ) 9>"$lock"
+}
+
+clear_host_key_and_marker() {
+  local marker="$state_dir/.vm-hostkey-${name}.lease"
+  local lock
+  ensure_state_dir
+  lock=$(known_hosts_lock_path)
+  (
+    flock -w 10 9 || die "timed out waiting for known_hosts lock"
+    clear_host_key_locked
+    rm -f "$marker"
+  ) 9>"$lock"
+}
+
+parse_start_lease_id() {
+  python3 -c '
+import json, sys
+try:
+    data = json.loads(sys.argv[1])
+except json.JSONDecodeError as exc:
+    sys.stderr.write(f"vm: invalid JSON response from gantry vm start: {exc}\n")
+    sys.exit(1)
+if not isinstance(data, dict):
+    sys.stderr.write("vm: invalid JSON response from gantry vm start: expected object\n")
+    sys.exit(1)
+lease_id = data.get("lease_id")
+if not isinstance(lease_id, str) or not lease_id:
+    sys.stderr.write("vm: invalid JSON response from gantry vm start: missing lease_id\n")
+    sys.exit(1)
+print(lease_id)
+' "$1"
+}
+
+ping_daemon() {
+  local secs="${1:-1}"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1s "${secs}s" "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1
+  else
+    "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1
+  fi
+}
+
+systemd_unit_name() {
+  if [ "$state_dir" = "/var/tmp/gantry" ]; then
+    printf 'gantryd\n'
+  else
+    local hash
+    hash=$(printf '%s' "$state_dir" | sha256sum | cut -c1-12)
+    printf 'gantryd-%s\n' "$hash"
+  fi
 }
 
 ensure_daemon() {
-  if "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; then
+  if ping_daemon 1; then
     return 0
   fi
-  exec 9>"${XDG_RUNTIME_DIR:-/var/tmp}/gantryd-start-${UID}.lock"
-  flock 9
-  if ! "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; then
-    mkdir -p "$state_dir"
-    chmod 700 "$state_dir"
-    if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1; then
-      systemctl --user reset-failed gantryd >/dev/null 2>&1 || true
-      systemd-run --user --quiet --collect --unit=gantryd \
-        --description="Gantry VM lease daemon" \
+  ensure_state_dir
+  local unit launch_err deadline
+  (
+    flock -w 10 9 || die "timed out waiting for gantryd startup lock"
+    if ping_daemon 1 9>&-; then
+      exit 0
+    fi
+    if command -v systemd-run >/dev/null 2>&1 && systemctl --user is-system-running >/dev/null 2>&1 9>&-; then
+      unit=$(systemd_unit_name)
+      systemctl --user reset-failed "$unit" >/dev/null 2>&1 9>&- || true
+      if ! launch_err=$(systemd-run --user --quiet --collect --unit="$unit" \
+        --description="Gantry VM lease daemon ($state_dir)" \
         -- "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
-        </dev/null >/dev/null 2>&1 9>&- || true
+        </dev/null 2>&1 >/dev/null 9>&-); then
+        die "failed to start $unit via systemd-run: $launch_err"
+      fi
     else
       nohup "$gantry" daemon serve --state-dir "$state_dir" --templates-dir "$templates_dir" \
         </dev/null >>"$state_dir/gantryd.log" 2>&1 9>&- &
     fi
-    local deadline=$((SECONDS + 5))
-    until "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1; do
+    deadline=$((SECONDS + 5))
+    until ping_daemon 1 9>&-; do
       ((SECONDS < deadline)) || die "gantryd did not start within 5 seconds"
       sleep 0.1
     done
-  fi
-  flock -u 9
-  exec 9>&-
+  ) 9>"$state_dir/.gantryd-start.lock"
 }
 
 gantry=$(find_gantry)
 
 case "${1:-}" in
   list)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm list --help
+    fi
     ensure_daemon
     exec "$gantry" vm list --state-dir "$state_dir" "${@:2}"
     ;;
   start)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm start --help
+    fi
     select_vm "${2:-}"
     ensure_daemon
     raw_json=false
-    start_args=("${@:3}")
-    for arg in "${start_args[@]}"; do
+    extra_args=("${@:3}")
+    for arg in "${extra_args[@]}"; do
+      [ "$arg" = "--" ] && break
       [ "$arg" = "--json" ] && raw_json=true
     done
+    cmd=("$gantry" vm start "$name" --state-dir "$state_dir")
     if ! $raw_json; then
-      start_args+=(--json)
+      cmd+=(--json)
     fi
-    out=$("$gantry" vm start "$name" --state-dir "$state_dir" "${start_args[@]}")
-    if is_created "$out"; then
-      clear_host_key
+    cmd+=("${extra_args[@]}")
+    rc=0
+    out=$("${cmd[@]}") || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      if $raw_json && [ -n "$out" ]; then
+        printf '%s\n' "$out"
+      fi
+      exit "$rc"
     fi
+    lease_id=$(parse_start_lease_id "$out")
+    sync_host_key_for_lease "$lease_id"
     if $raw_json; then
       printf '%s\n' "$out"
     else
@@ -111,29 +225,44 @@ case "${1:-}" in
     fi
     ;;
   stop)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm stop --help
+    fi
     select_vm "${2:-}"
     ensure_daemon
     exec "$gantry" vm stop "$name" --state-dir "$state_dir" "${@:3}"
     ;;
   reset)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm reset --help
+    fi
     select_vm "${2:-}"
     ensure_daemon
     "$gantry" vm reset "$name" --state-dir "$state_dir" "${@:3}"
-    clear_host_key
+    clear_host_key_and_marker
     ;;
   screenshot)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm screenshot --help
+    fi
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
     ensure_daemon
     exec "$gantry" vm screenshot "$name" "$3" --state-dir "$state_dir" "${@:4}"
     ;;
   proxy)
+    if has_help_flag "${@:2}"; then
+      exec "$gantry" vm proxy --help
+    fi
     select_vm "${2:-}"
     ensure_daemon
-    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json)
-    if is_created "$out"; then
-      clear_host_key
+    rc=0
+    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      exit "$rc"
     fi
+    lease_id=$(parse_start_lease_id "$out")
+    sync_host_key_for_lease "$lease_id"
     exec "$gantry" vm proxy "$name" --state-dir "$state_dir"
     ;;
   -h | --help | help) usage ;;
