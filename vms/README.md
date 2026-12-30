@@ -1,8 +1,8 @@
 # Test VMs
 
-`linux-vm` (Ubuntu 26.04, 4 vCPUs, 6 GiB, 60 GiB) and `windows-vm` (Windows 11 Pro, 4 vCPUs, 8 GiB, 128 GiB) run on ws for agents to break. Each has an auto-signed-in `agent` user with admin rights. `scripts/vm` manages them; run `vm help`.
+`linux-vm` (Ubuntu 26.04, Cloud Hypervisor, default 4 vCPUs / 4 GiB) and `windows-vm` (Windows 11 Pro, QEMU `q35` + OVMF Secure Boot + `swtpm`, default 4 vCPUs / 4 GiB, 1280×720 virtual display) run on `ws` through `gantryd` for agents to break. Each has an auto-signed-in `agent` user with admin rights. `scripts/vm` manages them; run `vm help`.
 
-Everything lives in `/var/lib/libvirt/images/<name>/`. `base.qcow2` is the clean state, and `disk.qcow2` holds changes since the last reset.
+Templates live in `/var/tmp/gantry/templates/{linux,windows}` (overridable via `GANTRY_STATE_DIR` and `GANTRY_TEMPLATES_DIR`). Each start boots a disposable clone with no external guest NICs; `vm stop` and `vm reset` discard the disposable disk and return to the clean base template.
 
 ## Set up ws
 
@@ -11,26 +11,21 @@ ssh-keygen -t ed25519 -N '' -f ~/.ssh/vm_ed25519
 ./scripts/setup-agents   # links the vm command
 ```
 
-Then add `Include ~/repos/dotfiles/vms/ssh_config` as the first line of `~/.ssh/config`.
+Install `gantry` at `~/.local/bin/gantry` (or set `GANTRY_BIN`), then add `Include ~/repos/dotfiles/vms/ssh_config` as the first line of `~/.ssh/config`.
 
-## Rebuild Linux
+## Rebuild templates
 
-```sh
-vm stop linux
-sudo virsh undefine linux-vm
-./vms/build-linux
-```
+Use the template preparation scripts in the `gantry` repository:
 
-## Rebuild Windows
+- Linux: `scripts/images/prepare-linux-template.sh`
+- Windows: `scripts/images/prepare-windows-template.sh`
 
-This isn't automated. Install Windows from the ISO in `windows-vm/media`, then run `windows-setup.cmd` as an administrator from a disc that also holds `windows-setup.ps1` (as `setup.ps1`, with `@SSH_KEY@` filled in) and `virtio-win-guest-tools.exe`. Shut down, then:
-
-1. Run `qemu-img convert -O qcow2 disk.qcow2 new-base.qcow2` and rename the result to `base.qcow2`. A plain copy of `disk.qcow2` would still point at the old base.
-2. Copy `nvram.qcow2` to `base-nvram.qcow2`, and the `/var/lib/libvirt/swtpm/<uuid>` directory to `base-tpm`.
-3. Run `vm reset windows` and `ssh-keygen -R windows-vm -f ~/.ssh/known_hosts.vms`.
-
-`windows-vm/clean-install-20261219` is an untouched install with none of these changes.
+Then run `vm reset linux` or `vm reset windows`.
 
 ## See the screen
 
-`sudo virsh vncdisplay windows-vm` prints the display number. Display `:0` is port 5900 on ws, reachable only from ws, so tunnel it from another machine: `ssh -L 5901:127.0.0.1:5900 ws`.
+```sh
+vm screenshot windows /var/tmp/windows.png
+```
+
+Captures the desktop via guest DXGI with host QMP `screendump` fallback.

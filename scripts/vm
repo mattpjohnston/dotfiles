@@ -41,7 +41,7 @@ has_help_flag() {
   for arg in "$@"; do
     case "$arg" in
       --) return 1 ;;
-      -h | --help) return 0 ;;
+      --help | -h*) return 0 ;;
     esac
   done
   return 1
@@ -60,11 +60,12 @@ ensure_state_dir() {
   chmod 700 "$state_dir"
 }
 
-known_hosts_lock_path() {
-  if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
-    printf '%s/gantry-known-hosts.lock\n' "$XDG_RUNTIME_DIR"
-  else
-    printf '%s/.known-hosts.lock\n' "$state_dir"
+ensure_known_hosts_dir() {
+  local dir
+  dir=$(dirname "$known_hosts")
+  if [ ! -d "$dir" ]; then
+    mkdir -p "$dir"
+    chmod 700 "$dir"
   fi
 }
 
@@ -78,20 +79,21 @@ clear_host_key_locked() {
 
 sync_host_key_for_lease() {
   local lease_id="$1"
-  local marker="$state_dir/.vm-hostkey-${name}.lease"
-  local lock prev tmp
-  ensure_state_dir
-  lock=$(known_hosts_lock_path)
+  local lock="${known_hosts}.lock"
+  local marker="${known_hosts}.${name}.lease"
+  local expected="${state_dir}"$'\t'"${lease_id}"
+  local prev tmp
+  ensure_known_hosts_dir
   (
     flock -w 10 9 || die "timed out waiting for known_hosts lock"
     prev=""
     if [ -f "$marker" ]; then
       IFS= read -r prev < "$marker" || true
     fi
-    if [ "$prev" != "$lease_id" ]; then
+    if [ "$prev" != "$expected" ]; then
       clear_host_key_locked
-      tmp=$(mktemp "$state_dir/.vm-hostkey-${name}.XXXXXX")
-      if ! { printf '%s\n' "$lease_id" > "$tmp" && mv -f "$tmp" "$marker"; }; then
+      tmp=$(mktemp "${known_hosts}.${name}.lease.XXXXXX")
+      if ! { printf '%s\n' "$expected" > "$tmp" && mv -f "$tmp" "$marker"; }; then
         rm -f "$tmp"
         die "failed to update host key marker for $name"
       fi
@@ -100,10 +102,9 @@ sync_host_key_for_lease() {
 }
 
 clear_host_key_and_marker() {
-  local marker="$state_dir/.vm-hostkey-${name}.lease"
-  local lock
-  ensure_state_dir
-  lock=$(known_hosts_lock_path)
+  local lock="${known_hosts}.lock"
+  local marker="${known_hosts}.${name}.lease"
+  ensure_known_hosts_dir
   (
     flock -w 10 9 || die "timed out waiting for known_hosts lock"
     clear_host_key_locked
@@ -113,21 +114,49 @@ clear_host_key_and_marker() {
 
 parse_start_lease_id() {
   python3 -c '
-import json, sys
+import json, re, sys
+
+def reject_constant(val):
+    raise ValueError(f"non-standard JSON constant {val!r}")
+
 try:
-    data = json.loads(sys.argv[1])
-except json.JSONDecodeError as exc:
+    data = json.loads(sys.argv[1], parse_constant=reject_constant)
+except ValueError as exc:
     sys.stderr.write(f"vm: invalid JSON response from gantry vm start: {exc}\n")
     sys.exit(1)
 if not isinstance(data, dict):
     sys.stderr.write("vm: invalid JSON response from gantry vm start: expected object\n")
     sys.exit(1)
+if data.get("ssh_ready") is not True:
+    sys.stderr.write("vm: gantry vm start did not report ssh_ready: true\n")
+    sys.exit(1)
 lease_id = data.get("lease_id")
-if not isinstance(lease_id, str) or not lease_id:
-    sys.stderr.write("vm: invalid JSON response from gantry vm start: missing lease_id\n")
+if not isinstance(lease_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", lease_id):
+    sys.stderr.write("vm: invalid JSON response from gantry vm start: invalid or missing lease_id\n")
     sys.exit(1)
 print(lease_id)
 ' "$1"
+}
+
+parse_reset_ok() {
+  python3 -c '
+import json, sys
+
+def reject_constant(val):
+    raise ValueError(f"non-standard JSON constant {val!r}")
+
+try:
+    data = json.loads(sys.argv[1], parse_constant=reject_constant)
+except ValueError as exc:
+    sys.stderr.write(f"vm: invalid JSON response from gantry vm reset: {exc}\n")
+    sys.exit(1)
+if not isinstance(data, dict):
+    sys.stderr.write("vm: invalid JSON response from gantry vm reset: expected object\n")
+    sys.exit(1)
+if data.get("action") != "reset" or data.get("vm") != sys.argv[2]:
+    sys.stderr.write("vm: invalid JSON response from gantry vm reset: unexpected action or vm\n")
+    sys.exit(1)
+' "$1" "$2"
 }
 
 ping_daemon() {
@@ -135,7 +164,20 @@ ping_daemon() {
   if command -v timeout >/dev/null 2>&1; then
     timeout -k 1s "${secs}s" "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1
   else
-    "$gantry" daemon ping --state-dir "$state_dir" >/dev/null 2>&1
+    python3 -c '
+import subprocess, sys
+try:
+    rc = subprocess.run(
+        sys.argv[2:],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=float(sys.argv[1]),
+    ).returncode
+except subprocess.TimeoutExpired:
+    rc = 124
+sys.exit(rc)
+' "$secs" "$gantry" daemon ping --state-dir "$state_dir"
   fi
 }
 
@@ -238,8 +280,32 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     ensure_daemon
-    "$gantry" vm reset "$name" --state-dir "$state_dir" "${@:3}"
+    raw_json=false
+    extra_args=("${@:3}")
+    for arg in "${extra_args[@]}"; do
+      [ "$arg" = "--" ] && break
+      [ "$arg" = "--json" ] && raw_json=true
+    done
+    cmd=("$gantry" vm reset "$name" --state-dir "$state_dir")
+    if ! $raw_json; then
+      cmd+=(--json)
+    fi
+    cmd+=("${extra_args[@]}")
+    rc=0
+    out=$("${cmd[@]}") || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      if $raw_json && [ -n "$out" ]; then
+        printf '%s\n' "$out"
+      fi
+      exit "$rc"
+    fi
+    parse_reset_ok "$out" "$name"
     clear_host_key_and_marker
+    if $raw_json; then
+      printf '%s\n' "$out"
+    else
+      printf '%s is back to its clean base.\n' "$name"
+    fi
     ;;
   screenshot)
     if has_help_flag "${@:2}"; then
@@ -256,14 +322,15 @@ case "${1:-}" in
     fi
     select_vm "${2:-}"
     ensure_daemon
+    extra_args=("${@:3}")
     rc=0
-    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json) || rc=$?
+    out=$("$gantry" vm start "$name" --state-dir "$state_dir" --json "${extra_args[@]}") || rc=$?
     if [ "$rc" -ne 0 ]; then
       exit "$rc"
     fi
     lease_id=$(parse_start_lease_id "$out")
     sync_host_key_for_lease "$lease_id"
-    exec "$gantry" vm proxy "$name" --state-dir "$state_dir"
+    exec "$gantry" vm proxy "$name" --state-dir "$state_dir" "${extra_args[@]}"
     ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
