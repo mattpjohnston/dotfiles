@@ -45,7 +45,13 @@ source "$HOME/repos/dotfiles/shell/prompt-mode.sh"
 If you keep `mattpjohnston/repo-seed` at `~/repos/repo-seed`, `scripts/setup-agents`
 links `project-check` into `~/.local/bin`. Run `project-check --plan` in a repo.
 Review the commands before using `project-check --run`. The plan does not
-replace the repo's own instructions or prove that its CI ran.
+replace the repo's own instructions or prove that its CI ran. Use
+`project-check --run --fast` for iteration only. For a high-risk change,
+`project-qa AGENT MODEL "user journey" [EFFORT]` runs the full local check
+on a clean commit and starts a fresh Rex worker. Choose the operate route
+from your local routing guide. Inspect the transcript in the returned private
+directory before sharing a redacted excerpt. See `agents/ci-and-verification.md`
+for staging prerequisites and what still needs human or reviewer judgement.
 
 ## Daily check
 
