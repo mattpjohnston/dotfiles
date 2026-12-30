@@ -129,6 +129,35 @@ select_vm() {
   esac
 }
 
+screenshot_has_output() {
+  local i=0 argc=$# arg
+  local args=("$@")
+  while ((i < argc)); do
+    arg="${args[i]}"
+    case "$arg" in
+      --)
+        ((i + 1 < argc)) && return 0
+        return 1
+        ;;
+      --source | --socket)
+        ((i + 1 < argc)) || return 1
+        [[ "${args[i + 1]}" == -* ]] && return 1
+        i=$((i + 2))
+        ;;
+      --source=* | --socket=* | --json)
+        i=$((i + 1))
+        ;;
+      -*)
+        return 1
+        ;;
+      *)
+        return 0
+        ;;
+    esac
+  done
+  return 1
+}
+
 ensure_state_dir() {
   mkdir -p "$state_dir"
   chmod 700 "$state_dir"
@@ -407,7 +436,7 @@ case "${1:-}" in
     select_vm "${2:-}"
     [ -n "${3:-}" ] || { usage >&2; exit 2; }
     extract_state_dir_args "${@:3}"
-    if $state_dir_arg_invalid || [ "${#forwarded_args[@]}" -eq 0 ]; then
+    if $state_dir_arg_invalid || ! screenshot_has_output "${forwarded_args[@]}"; then
       exec "$gantry" vm screenshot "$name" "${forwarded_args[@]}"
     fi
     ensure_daemon
