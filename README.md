@@ -103,7 +103,7 @@ If you keep `mattpjohnston/repo-seed` at `~/repos/repo-seed`, `scripts/setup-age
 links `project-check` into `~/.local/bin`. Run `project-check --plan` in a repo.
 Review the commands before using `project-check --run`. The plan does not
 replace the repo's own instructions or prove that its CI ran. Use
-`project-check --run --fast` or `--changed` for iteration only, and `--probe` to expose timezone/date/temp-dir assumptions. For a high-risk change,
+`project-check --run --fast` or `--changed` for iteration only, and `--probe` to isolate `TMPDIR`/`TZ` and export `PROJECT_CHECK_PROBE_DATES` for temporal-boundary checks. For a high-risk change,
 `project-qa AGENT MODEL "user journey" [EFFORT]` runs the full local check
 on a clean commit and starts a fresh Rex worker. Choose an independent worker for the journey. Inspect the transcript in the returned private
 directory before sharing a redacted excerpt. See `agents/ci-and-verification.md`

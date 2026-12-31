@@ -55,6 +55,10 @@ class Scorecard(unittest.TestCase):
         self.assertEqual((card["fix_prs"], card["large_prs"]), (1, 1))
         self.assertEqual(card["read_these"][0]["number"], 2)
 
+        text_out = self.run_card(prs, prompts)
+        self.assertEqual(text_out.returncode, 0)
+        self.assertIn("Cycle time p50/p90  40m / 60m", text_out.stdout)
+
     def test_no_merged_prs(self):
         out = self.run_card([], [(time.time(), "approved")])
         self.assertEqual(out.returncode, 0)

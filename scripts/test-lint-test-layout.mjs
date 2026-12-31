@@ -171,9 +171,13 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
   withFixture(
     {
       "test/pricing.unit.test.ts": [
+        "// @vitest-environment jsdom",
         'import { expect } from "vitest";',
         'import { render } from "@testing-library/react";',
         'import { setupServer } from "msw/node";',
+        'const pw = await import("playwright-core");',
+        'const title = "example import \\"msw\\" in text";',
+        'const url = "https://example.test"; const m = require("nock");',
         "",
       ].join("\n"),
       "test/card.component.test.tsx": [
@@ -194,10 +198,23 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
         [
           ["test/card.component.test.tsx", 2, "js-ts-component-no-network-or-e2e"],
           ["test/card.component.test.tsx", 3, "js-ts-component-no-network-or-e2e"],
-          ["test/pricing.unit.test.ts", 2, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 3, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 5, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 7, "js-ts-unit-no-dom-or-network"],
         ],
       );
+      // Verify remediation messages never point network/E2E imports to *.component.test.*.
+      const byLoc = Object.fromEntries(violations.map((v) => [`${v.file}:${v.line}`, v.message]));
+      assert.match(byLoc["test/pricing.unit.test.ts:1"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:3"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:4"], /\*\.integration\.test\.\*/);
+      assert.doesNotMatch(byLoc["test/pricing.unit.test.ts:4"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:5"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:7"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/card.component.test.tsx:2"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/card.component.test.tsx:3"], /e2e\/\*\.spec\.\*/);
     },
   );
 });
