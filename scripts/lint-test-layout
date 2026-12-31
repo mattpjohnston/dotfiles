@@ -151,6 +151,8 @@ const NETWORK_PACKAGES = [
   "msw",
   "nock",
   "supertest",
+  "http",
+  "https",
   "node:http",
   "node:https",
 ];
@@ -169,33 +171,281 @@ function matchesPackagePrefix(specifier, forbidden) {
   );
 }
 
-function stripLineCommentPreservingStrings(line) {
-  let quote = null;
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i];
-    if (quote) {
+const REGEX_PRECEDING_KEYWORDS = new Set([
+  "return",
+  "case",
+  "throw",
+  "in",
+  "of",
+  "typeof",
+  "void",
+  "delete",
+  "await",
+  "yield",
+  "else",
+  "do",
+  "new",
+]);
+
+function canStartRegex(prev) {
+  if (!prev) return true;
+  if (prev.type === "ident") return REGEX_PRECEDING_KEYWORDS.has(prev.value);
+  if (prev.type === "punct") return prev.value !== ")" && prev.value !== "]" && prev.value !== "}";
+  return false;
+}
+
+function tokenizeJsTs(source) {
+  const tokens = [];
+  const templateBraceDepths = [];
+  let line = 1;
+  let i = 0;
+
+  const scanTemplateChunk = () => {
+    while (i < source.length) {
+      const ch = source[i];
       if (ch === "\\") {
+        if (source[i + 1] === "\n") line += 1;
+        i += 2;
+        continue;
+      }
+      if (ch === "\n") {
+        line += 1;
         i += 1;
-      } else if (ch === quote) {
-        quote = null;
+        continue;
+      }
+      if (ch === "`") {
+        i += 1;
+        return;
+      }
+      if (ch === "$" && source[i + 1] === "{") {
+        i += 2;
+        templateBraceDepths.push(0);
+        return;
+      }
+      i += 1;
+    }
+  };
+
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "\n") {
+      line += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\f" || ch === "\v") {
+      i += 1;
+      continue;
+    }
+    // Line comment
+    if (ch === "/" && source[i + 1] === "/") {
+      i += 2;
+      while (i < source.length && source[i] !== "\n") i += 1;
+      continue;
+    }
+    // Block comment
+    if (ch === "/" && source[i + 1] === "*") {
+      i += 2;
+      while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+        if (source[i] === "\n") line += 1;
+        i += 1;
+      }
+      i += 2;
+      continue;
+    }
+    // Regex literal (single-line) so quotes inside /don't/ never desync string scanning.
+    if (ch === "/" && canStartRegex(tokens[tokens.length - 1])) {
+      let j = i + 1;
+      let inClass = false;
+      let closed = false;
+      while (j < source.length && source[j] !== "\n" && source[j] !== "\r") {
+        const rc = source[j];
+        if (rc === "\\") {
+          j += 2;
+          continue;
+        }
+        if (rc === "[") inClass = true;
+        else if (rc === "]") inClass = false;
+        else if (rc === "/" && !inClass) {
+          closed = true;
+          j += 1;
+          while (j < source.length && /[A-Za-z]/.test(source[j])) j += 1;
+          break;
+        }
+        j += 1;
+      }
+      if (closed) {
+        tokens.push({ type: "regex", value: source.slice(i, j), line });
+        i = j;
+        continue;
+      }
+    }
+    // Template literal: ignore raw template text, resume tokenizing inside ${...}.
+    if (ch === "`") {
+      i += 1;
+      scanTemplateChunk();
+      continue;
+    }
+    // Track braces when inside a template literal ${...} expression.
+    if (ch === "{" && templateBraceDepths.length > 0) {
+      templateBraceDepths[templateBraceDepths.length - 1] += 1;
+      tokens.push({ type: "punct", value: "{", line });
+      i += 1;
+      continue;
+    }
+    if (ch === "}" && templateBraceDepths.length > 0) {
+      const top = templateBraceDepths[templateBraceDepths.length - 1];
+      if (top === 0) {
+        templateBraceDepths.pop();
+        i += 1;
+        scanTemplateChunk();
+        continue;
+      }
+      templateBraceDepths[templateBraceDepths.length - 1] = top - 1;
+      tokens.push({ type: "punct", value: "}", line });
+      i += 1;
+      continue;
+    }
+    // Single- or double-quoted string literal
+    if (ch === '"' || ch === "'") {
+      const quote = ch;
+      const startLine = line;
+      let val = "";
+      i += 1;
+      while (i < source.length && source[i] !== quote && source[i] !== "\n") {
+        if (source[i] === "\\") {
+          if (source[i + 1] === "\n") line += 1;
+          else if (i + 1 < source.length) val += source[i + 1];
+          i += 2;
+          continue;
+        }
+        val += source[i];
+        i += 1;
+      }
+      if (source[i] === quote) i += 1;
+      tokens.push({ type: "string", value: val, line: startLine });
+      continue;
+    }
+    // Identifier / keyword
+    if (/[A-Za-z_$]/.test(ch)) {
+      const start = i;
+      i += 1;
+      while (i < source.length && /[A-Za-z0-9_$]/.test(source[i])) i += 1;
+      tokens.push({ type: "ident", value: source.slice(start, i), line });
+      continue;
+    }
+    // Number literal
+    if (/[0-9]/.test(ch)) {
+      const start = i;
+      i += 1;
+      while (i < source.length && /[0-9A-Za-z_.]/.test(source[i])) i += 1;
+      tokens.push({ type: "number", value: source.slice(start, i), line });
+      continue;
+    }
+    // Spread operator so `...require("pkg")` is not mistaken for member access `.require`.
+    if (ch === "." && source[i + 1] === "." && source[i + 2] === ".") {
+      tokens.push({ type: "punct", value: "...", line });
+      i += 3;
+      continue;
+    }
+    tokens.push({ type: "punct", value: ch, line });
+    i += 1;
+  }
+
+  return tokens;
+}
+
+function extractJsTsImportSpecifiers(source) {
+  const tokens = tokenizeJsTs(source);
+  const found = [];
+
+  for (let i = 0; i < tokens.length; i += 1) {
+    const t = tokens[i];
+    const prev = i > 0 ? tokens[i - 1] : null;
+    if (t.type !== "ident" || (prev?.type === "punct" && prev.value === ".")) continue;
+
+    // Dynamic import("pkg"[, ...]) and require("pkg"[, ...])
+    if (
+      (t.value === "import" || t.value === "require") &&
+      prev?.value !== "function" &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "(" &&
+      tokens[i + 2]?.type === "string" &&
+      tokens[i + 3]?.type === "punct" &&
+      (tokens[i + 3].value === ")" || tokens[i + 3].value === ",")
+    ) {
+      found.push({ spec: tokens[i + 2].value, line: t.line });
+      continue;
+    }
+
+    // Static import declaration: import "pkg" | import [type] ... from "pkg"
+    if (t.value === "import") {
+      const next = tokens[i + 1];
+      if (!next) continue;
+      if (next.type === "string") {
+        found.push({ spec: next.value, line: t.line });
+        continue;
+      }
+      if (next.type === "punct" && (next.value === "." || next.value === "(" || next.value === ":" || next.value === "=")) {
+        continue;
+      }
+      let braceDepth = 0;
+      for (let j = i + 1; j < tokens.length; j += 1) {
+        const cur = tokens[j];
+        if (cur.type === "punct") {
+          if (cur.value === "{") braceDepth += 1;
+          else if (cur.value === "}") braceDepth = Math.max(0, braceDepth - 1);
+          else if (
+            braceDepth === 0 &&
+            (cur.value === ";" || cur.value === "=" || cur.value === "(" || cur.value === ")" || cur.value === "[" || cur.value === "]")
+          ) {
+            break;
+          }
+        } else if (cur.type === "ident" && braceDepth === 0) {
+          if (cur.value === "import" || cur.value === "export") break;
+          if (cur.value === "from" && tokens[j + 1]?.type === "string") {
+            found.push({ spec: tokens[j + 1].value, line: t.line });
+            break;
+          }
+        }
       }
       continue;
     }
-    if (ch === '"' || ch === "'" || ch === "`") {
-      quote = ch;
-    } else if (ch === "/" && line[i + 1] === "/") {
-      return line.slice(0, i);
+
+    // Re-export declaration: export [type] * [as ns] from "pkg" | export [type] { ... } from "pkg"
+    if (t.value === "export") {
+      let k = i + 1;
+      if (tokens[k]?.type === "ident" && tokens[k].value === "type") k += 1;
+      const head = tokens[k];
+      if (!head || head.type !== "punct") continue;
+      if (head.value === "*") {
+        let after = k + 1;
+        if (tokens[after]?.type === "ident" && tokens[after].value === "as" && tokens[after + 1]?.type === "ident") {
+          after += 2;
+        }
+        if (tokens[after]?.type === "ident" && tokens[after].value === "from" && tokens[after + 1]?.type === "string") {
+          found.push({ spec: tokens[after + 1].value, line: t.line });
+        }
+      } else if (head.value === "{") {
+        let j = k + 1;
+        while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "}")) {
+          if (tokens[j].type === "punct" && tokens[j].value === ";") break;
+          j += 1;
+        }
+        if (
+          tokens[j]?.type === "punct" &&
+          tokens[j].value === "}" &&
+          tokens[j + 1]?.type === "ident" &&
+          tokens[j + 1].value === "from" &&
+          tokens[j + 2]?.type === "string"
+        ) {
+          found.push({ spec: tokens[j + 2].value, line: t.line });
+        }
+      }
     }
   }
-  return line;
-}
 
-function lineNumberAt(text, offset) {
-  let line = 1;
-  for (let i = 0; i < offset; i += 1) {
-    if (text.charCodeAt(i) === 10) line += 1;
-  }
-  return line;
+  return found;
 }
 
 function checkJsTsPyramid(rel, name, fullPath, violations) {
@@ -219,22 +469,10 @@ function checkJsTsPyramid(rel, name, fullPath, violations) {
     }
   }
 
-  const cleaned = stripBlockCommentsPreservingNewlines(rawSource)
-    .split(/\r?\n/)
-    .map(stripLineCommentPreservingStrings)
-    .join("\n");
-
-  const specs = [
-    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*import\s+(?:type\s+)?(?:[^"'`;]*?\s+from\s+)?["']([^"']+)["']/g),
-    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*export\s+(?:type\s+)?[^"'`;]*?\s+from\s+["']([^"']+)["']/g),
-    ...cleaned.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
-  ];
+  const specs = extractJsTsImportSpecifiers(rawSource);
 
   const seen = new Set();
-  for (const match of specs) {
-    const spec = match[1];
-    const tokenOffset = match[0].search(/[A-Za-z]/);
-    const line = lineNumberAt(cleaned, match.index + (tokenOffset >= 0 ? tokenOffset : 0));
+  for (const { spec, line } of specs) {
     const key = `${line}:${spec}`;
     if (seen.has(key)) continue;
     seen.add(key);

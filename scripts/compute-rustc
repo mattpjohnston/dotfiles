@@ -6,6 +6,21 @@ while :; do
   for slot in 1 2; do
     exec {lock}>>"$COMPUTE_LOCK_DIR/.rustc-$slot.lock"
     if flock -n -E 75 "$lock"; then
+      # Cache only registry libraries. Keep rustc in this job's cgroup and
+      # hold the slot across both cache lookups and compiler invocations.
+      socket=${XDG_RUNTIME_DIR:-/run/user/$UID}/ws-sccache/cache.sock
+      if [[ ${1##*/} == rustc && -S $socket && -x /usr/bin/sccache &&
+            ${CARGO_MANIFEST_DIR:-} == "${CARGO_HOME:-$HOME/.cargo}/registry/src/"* &&
+            " $* " == *" --crate-type lib "* && ${CARGO_INCREMENTAL:-} != 1 &&
+            ${CARGO_BUILD_INCREMENTAL:-} != 1 && ! -v SCCACHE_NO_CACHE &&
+            ! -v SCCACHE_SERVER_UDS && ! -v SCCACHE_SERVER_PORT ]] &&
+          awk -v path="$socket" '$4 == "00010000" && $8 == path { live = 1; exit } END { exit !live }' /proc/net/unix; then
+        export SCCACHE_CLIENT_SIDE=1 SCCACHE_SERVER_UDS="$socket" SCCACHE_IGNORE_SERVER_IO_ERROR=1
+        # A stale socket can make sccache start a daemon. Even if the server
+        # dies after our check, the daemon must not inherit the slot.
+        /usr/bin/sccache "$@" {lock}>&-
+        exit
+      fi
       exec "$@"
     else
       rc=$?
