@@ -167,6 +167,41 @@ test("respects .gitignore when run inside a git repository", () => {
   );
 });
 
+test("enforces testing-pyramid import boundaries on *.unit.test.* and *.component.test.* files", () => {
+  withFixture(
+    {
+      "test/pricing.unit.test.ts": [
+        'import { expect } from "vitest";',
+        'import { render } from "@testing-library/react";',
+        'import { setupServer } from "msw/node";',
+        "",
+      ].join("\n"),
+      "test/card.component.test.tsx": [
+        'import { render } from "@testing-library/react";',
+        'import { http } from "msw";',
+        'import { test } from "@playwright/test";',
+        "",
+      ].join("\n"),
+      "test/checkout.integration.test.ts": 'import { setupServer } from "msw/node";\n',
+      "test/pure.unit.test.ts": 'import { expect, test } from "vitest";\n',
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { violations } = JSON.parse(res.stdout);
+      assert.deepEqual(
+        violations.map((v) => [v.file, v.line, v.rule]),
+        [
+          ["test/card.component.test.tsx", 2, "js-ts-component-no-network-or-e2e"],
+          ["test/card.component.test.tsx", 3, "js-ts-component-no-network-or-e2e"],
+          ["test/pricing.unit.test.ts", 2, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 3, "js-ts-unit-no-dom-or-network"],
+        ],
+      );
+    },
+  );
+});
+
 test("handles --help and invalid CLI arguments with proper exit codes", () => {
   const help = invoke(["--help"]);
   assert.equal(help.status, 0);

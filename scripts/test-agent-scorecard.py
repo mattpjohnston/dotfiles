@@ -12,9 +12,14 @@ from pathlib import Path
 SCRIPT = Path(__file__).with_name("agent-scorecard")
 
 
-def pr(number, title, lines):
-    return {"number": number, "title": title, "url": f"https://example.test/{number}",
-            "additions": lines, "deletions": 0, "repository": {"nameWithOwner": "me/app"}}
+def pr(number, title, lines, created=None, merged=None):
+    row = {"number": number, "title": title, "url": f"https://example.test/{number}",
+           "additions": lines, "deletions": 0, "repository": {"nameWithOwner": "me/app"}}
+    if created is not None:
+        row["createdAt"] = created
+    if merged is not None:
+        row["mergedAt"] = merged
+    return row
 
 
 class Scorecard(unittest.TestCase):
@@ -38,9 +43,15 @@ class Scorecard(unittest.TestCase):
         now = time.time()
         prompts = [(now, "approved"), (now, "what's next?"), (now - 3 * 86400, "old message"),
                    (now, "Review the uncommitted changes"), (now, "/model")]
-        out = self.run_card([pr(1, "feat: a", 10), pr(2, "fix: b", 2000)], prompts, "--json")
+        prs = [
+            pr(1, "feat: a", 10, "2026-12-30T10:00:00Z", "2026-12-30T10:20:00Z"),
+            pr(2, "fix: b", 2000, "2026-12-30T11:00:00Z", "2026-12-30T12:00:00Z"),
+            pr(3, "chore: inverted", 5, "2026-12-30T12:00:00Z", "2026-12-30T11:50:00Z"),
+        ]
+        out = self.run_card(prs, prompts, "--json")
         card = json.loads(out.stdout)
-        self.assertEqual((card["steering_messages"], card["messages_per_merged_pr"]), (2, 1.0))
+        self.assertEqual((card["steering_messages"], card["messages_per_merged_pr"]), (2, 0.67))
+        self.assertEqual((card["cycle_minutes_median"], card["cycle_minutes_p90"]), (40.0, 60.0))
         self.assertEqual((card["fix_prs"], card["large_prs"]), (1, 1))
         self.assertEqual(card["read_these"][0]["number"], 2)
 

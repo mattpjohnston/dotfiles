@@ -27,6 +27,9 @@ Verify black-box test layout across JS/TS, Go, Rust, and Python projects.
 
 Rules:
   - JS/TS:  no *.test.* / *.spec.* or __tests__/ inside src/
+  - JS/TS pyramid tiers (when named *.unit.test.* or *.component.test.*):
+            *.unit.{test,spec}.* forbids DOM/browser/network test libs
+            *.component.{test,spec}.* forbids network-mock/browser-E2E libs
   - Go:     *_test.go must declare an external package (<name>_test)
   - Rust:   no #[cfg(test)] inside src/**/*.rs (use external tests/)
   - Python: no test_*.py / *_test.py inside src/, and no private (_foo) imports in tests
@@ -136,15 +139,74 @@ function stripBlockCommentsPreservingNewlines(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "));
 }
 
-function checkJsTs(rel, dirs, name, violations) {
-  if (!isUnderSrc(dirs)) return;
-  if (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(name) || dirs.includes("__tests__")) {
+const UNIT_FORBIDDEN_PACKAGES = [
+  "@testing-library/",
+  "jsdom",
+  "happy-dom",
+  "@playwright/",
+  "playwright",
+  "msw",
+  "nock",
+  "supertest",
+];
+
+const COMPONENT_FORBIDDEN_PACKAGES = [
+  "@playwright/",
+  "playwright",
+  "msw",
+  "nock",
+  "supertest",
+];
+
+function matchesPackagePrefix(specifier, forbidden) {
+  return forbidden.some((pkg) =>
+    pkg.endsWith("/")
+      ? specifier.startsWith(pkg)
+      : specifier === pkg || specifier.startsWith(`${pkg}/`),
+  );
+}
+
+function checkJsTsPyramid(rel, name, fullPath, violations) {
+  const isUnit = /\.unit\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
+  const isComponent = /\.component\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
+  if (!isUnit && !isComponent) return;
+
+  const forbidden = isUnit ? UNIT_FORBIDDEN_PACKAGES : COMPONENT_FORBIDDEN_PACKAGES;
+  const rule = isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e";
+  const source = stripBlockCommentsPreservingNewlines(readFileSync(fullPath, "utf8"));
+  const lines = source.split(/\r?\n/);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const code = lines[i].replace(/\/\/.*$/, "");
+    if (!code.trim()) continue;
+    const specs = [
+      ...code.matchAll(/\b(?:from|import)\s*["']([^"']+)["']/g),
+      ...code.matchAll(/\brequire\s*\(\s*["']([^"']+)["']\s*\)/g),
+    ];
+    for (const match of specs) {
+      const spec = match[1];
+      if (!matchesPackagePrefix(spec, forbidden)) continue;
+      violations.push({
+        file: rel,
+        line: i + 1,
+        rule,
+        message: isUnit
+          ? `Unit test imports \`${spec}\`; *.unit.test.* must not use DOM or network harnesses. Move to *.component.test.*, *.integration.test.*, or e2e/*.spec.*.`
+          : `Component test imports \`${spec}\`; *.component.test.* must not use network-mock or browser-E2E harnesses. Move to *.integration.test.* or e2e/*.spec.*.`,
+      });
+    }
+  }
+}
+
+function checkJsTs(rel, dirs, name, fullPath, violations) {
+  if (isUnderSrc(dirs) && (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(name) || dirs.includes("__tests__"))) {
     violations.push({
       file: rel,
       rule: "js-ts-no-src-tests",
       message: "Move JS/TS test out of src/ into test/e2e/, test/integration/, or tests/.",
     });
   }
+  checkJsTsPyramid(rel, name, fullPath, violations);
 }
 
 function checkGo(rel, fullPath, violations) {
@@ -310,7 +372,7 @@ function main() {
     const fullPath = join(root, rel);
 
     if (/\.[cm]?[jt]sx?$/i.test(name)) {
-      checkJsTs(rel, dirs, name, violations);
+      checkJsTs(rel, dirs, name, fullPath, violations);
     } else if (name.endsWith("_test.go")) {
       checkGo(rel, fullPath, violations);
     } else if (name.endsWith(".rs")) {
