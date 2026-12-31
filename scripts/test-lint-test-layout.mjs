@@ -167,6 +167,74 @@ test("respects .gitignore when run inside a git repository", () => {
   );
 });
 
+test("enforces testing-pyramid import boundaries on *.unit.test.* and *.component.test.* files", () => {
+  withFixture(
+    {
+      "test/pricing.unit.test.ts": [
+        "// @vitest-environment jsdom",
+        'import { expect } from "vitest";',
+        'import { render } from "@testing-library/react";',
+        'import { setupServer } from "msw/node";',
+        'const pw = await import("playwright-core");',
+        'const title = "example import \\"msw\\" in text";',
+        'const url = "https://example.test"; const m = require("nock");',
+        "",
+      ].join("\n"),
+      "test/card.component.test.tsx": [
+        'import { render } from "@testing-library/react";',
+        "import {",
+        "  http,",
+        "  HttpResponse,",
+        '} from "msw";',
+        "const pw = await import(",
+        '  "@playwright/test"',
+        ");",
+        "",
+      ].join("\n"),
+      "test/multiline.unit.test.ts": [
+        "import {",
+        "  render,",
+        '} from "@testing-library/react";',
+        'import http from "node:http";',
+        "",
+      ].join("\n"),
+      "test/checkout.integration.test.ts": 'import { setupServer } from "msw/node";\n',
+      "test/pure.unit.test.ts": 'import { expect, test } from "vitest";\n',
+    },
+    (dir) => {
+      const res = invoke(["--json", dir]);
+      assert.equal(res.status, 1);
+      const { violations } = JSON.parse(res.stdout);
+      assert.deepEqual(
+        violations.map((v) => [v.file, v.line, v.rule]),
+        [
+          ["test/card.component.test.tsx", 2, "js-ts-component-no-network-or-e2e"],
+          ["test/card.component.test.tsx", 6, "js-ts-component-no-network-or-e2e"],
+          ["test/multiline.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
+          ["test/multiline.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 3, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 5, "js-ts-unit-no-dom-or-network"],
+          ["test/pricing.unit.test.ts", 7, "js-ts-unit-no-dom-or-network"],
+        ],
+      );
+      // Verify remediation messages never point network/E2E imports to *.component.test.*.
+      const byLoc = Object.fromEntries(violations.map((v) => [`${v.file}:${v.line}`, v.message]));
+      assert.match(byLoc["test/pricing.unit.test.ts:1"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:3"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:4"], /\*\.integration\.test\.\*/);
+      assert.doesNotMatch(byLoc["test/pricing.unit.test.ts:4"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:5"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/pricing.unit.test.ts:7"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/card.component.test.tsx:2"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/card.component.test.tsx:6"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/multiline.unit.test.ts:1"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/multiline.unit.test.ts:4"], /\*\.integration\.test\.\*/);
+    },
+  );
+});
+
 test("handles --help and invalid CLI arguments with proper exit codes", () => {
   const help = invoke(["--help"]);
   assert.equal(help.status, 0);

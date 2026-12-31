@@ -4,20 +4,25 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 11
@@ -31,6 +36,7 @@ jobs:
             scripts/bg-compute \
             scripts/compute-rustc \
             scripts/compute-workspace \
+            scripts/project-qa \
             scripts/setup-agents \
             scripts/setup-editor-tools \
             scripts/setup-skills \
@@ -40,6 +46,8 @@ jobs:
         run: node --test scripts/test-lint-test-layout.mjs
       - name: Run update-tools tests
         run: node --test scripts/test-update-tools.mjs
+      - name: Run agent-scorecard tests
+        run: python3 scripts/test-agent-scorecard.py
       - name: Verify setup-agents idempotency in disposable HOME
         run: |
           tmp_home="$(mktemp -d)"

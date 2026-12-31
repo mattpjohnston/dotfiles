@@ -27,6 +27,9 @@ Verify black-box test layout across JS/TS, Go, Rust, and Python projects.
 
 Rules:
   - JS/TS:  no *.test.* / *.spec.* or __tests__/ inside src/
+  - JS/TS pyramid tiers (when named *.unit.test.* or *.component.test.*):
+            *.unit.{test,spec}.* forbids DOM/browser/network test libs
+            *.component.{test,spec}.* forbids network-mock/browser-E2E libs
   - Go:     *_test.go must declare an external package (<name>_test)
   - Rust:   no #[cfg(test)] inside src/**/*.rs (use external tests/)
   - Python: no test_*.py / *_test.py inside src/, and no private (_foo) imports in tests
@@ -136,15 +139,140 @@ function stripBlockCommentsPreservingNewlines(source) {
   return source.replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, " "));
 }
 
-function checkJsTs(rel, dirs, name, violations) {
-  if (!isUnderSrc(dirs)) return;
-  if (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(name) || dirs.includes("__tests__")) {
+const DOM_PACKAGES = [
+  "@testing-library/",
+  "@solidjs/testing-library",
+  "jsdom",
+  "happy-dom",
+  "@happy-dom/",
+];
+
+const NETWORK_PACKAGES = [
+  "msw",
+  "nock",
+  "supertest",
+  "node:http",
+  "node:https",
+];
+
+const E2E_PACKAGES = [
+  "@playwright/",
+  "playwright",
+  "playwright-core",
+];
+
+function matchesPackagePrefix(specifier, forbidden) {
+  return forbidden.some((pkg) =>
+    pkg.endsWith("/")
+      ? specifier.startsWith(pkg)
+      : specifier === pkg || specifier.startsWith(`${pkg}/`),
+  );
+}
+
+function stripLineCommentPreservingStrings(line) {
+  let quote = null;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === "\\") {
+        i += 1;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+    } else if (ch === "/" && line[i + 1] === "/") {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+function lineNumberAt(text, offset) {
+  let line = 1;
+  for (let i = 0; i < offset; i += 1) {
+    if (text.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function checkJsTsPyramid(rel, name, fullPath, violations) {
+  const isUnit = /\.unit\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
+  const isComponent = /\.component\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
+  if (!isUnit && !isComponent) return;
+
+  const rawSource = readFileSync(fullPath, "utf8");
+  if (isUnit) {
+    const rawLines = rawSource.split(/\r?\n/);
+    for (let i = 0; i < rawLines.length; i += 1) {
+      const envMatch = rawLines[i].match(/@(?:vitest|jest)-environment\s+(jsdom|happy-dom)\b/i);
+      if (envMatch) {
+        violations.push({
+          file: rel,
+          line: i + 1,
+          rule: "js-ts-unit-no-dom-or-network",
+          message: `Unit test enables DOM environment \`${envMatch[1]}\`; *.unit.test.* must not use a DOM. Move DOM tests to *.component.test.*.`,
+        });
+      }
+    }
+  }
+
+  const cleaned = stripBlockCommentsPreservingNewlines(rawSource)
+    .split(/\r?\n/)
+    .map(stripLineCommentPreservingStrings)
+    .join("\n");
+
+  const specs = [
+    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*import\s+(?:type\s+)?(?:[^"'`;]*?\s+from\s+)?["']([^"']+)["']/g),
+    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*export\s+(?:type\s+)?[^"'`;]*?\s+from\s+["']([^"']+)["']/g),
+    ...cleaned.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
+  ];
+
+  const seen = new Set();
+  for (const match of specs) {
+    const spec = match[1];
+    const tokenOffset = match[0].search(/[A-Za-z]/);
+    const line = lineNumberAt(cleaned, match.index + (tokenOffset >= 0 ? tokenOffset : 0));
+    const key = `${line}:${spec}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (matchesPackagePrefix(spec, E2E_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
+        message: `${isUnit ? "Unit" : "Component"} test imports browser E2E package \`${spec}\`; move browser tests to e2e/*.spec.*.`,
+      });
+    } else if (matchesPackagePrefix(spec, NETWORK_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
+        message: `${isUnit ? "Unit" : "Component"} test imports network package \`${spec}\`; move boundary/network tests to *.integration.test.*.`,
+      });
+    } else if (isUnit && matchesPackagePrefix(spec, DOM_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: "js-ts-unit-no-dom-or-network",
+        message: `Unit test imports DOM package \`${spec}\`; move DOM tests to *.component.test.*.`,
+      });
+    }
+  }
+}
+
+function checkJsTs(rel, dirs, name, fullPath, violations) {
+  if (isUnderSrc(dirs) && (/\.(test|spec)\.[cm]?[jt]sx?$/i.test(name) || dirs.includes("__tests__"))) {
     violations.push({
       file: rel,
       rule: "js-ts-no-src-tests",
       message: "Move JS/TS test out of src/ into test/e2e/, test/integration/, or tests/.",
     });
   }
+  checkJsTsPyramid(rel, name, fullPath, violations);
 }
 
 function checkGo(rel, fullPath, violations) {
@@ -310,7 +438,7 @@ function main() {
     const fullPath = join(root, rel);
 
     if (/\.[cm]?[jt]sx?$/i.test(name)) {
-      checkJsTs(rel, dirs, name, violations);
+      checkJsTs(rel, dirs, name, fullPath, violations);
     } else if (name.endsWith("_test.go")) {
       checkGo(rel, fullPath, violations);
     } else if (name.endsWith(".rs")) {

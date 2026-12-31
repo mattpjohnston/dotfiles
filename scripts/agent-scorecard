@@ -87,7 +87,7 @@ def steering_counts(home, since):
 
 QUERY = """query($q:String!,$c:String){search(query:$q,type:ISSUE,first:100,after:$c){
 pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
-number title url additions deletions repository{nameWithOwner}}}}}"""
+number title url createdAt mergedAt additions deletions repository{nameWithOwner}}}}}"""
 
 
 def merged_prs(since):
@@ -117,14 +117,44 @@ def pick(prs, count):
     return ordered[: min(1, count)] + random.sample(rest, min(max(count - 1, 0), len(rest)))
 
 
+def cycle_minutes(prs):
+    """Return (median, p90) PR creation-to-merge minutes, skipping missing or inverted timestamps."""
+    durations = []
+    for pr in prs:
+        created = pr.get("createdAt")
+        merged = pr.get("mergedAt")
+        if not created or not merged:
+            continue
+        try:
+            delta = (
+                dt.datetime.fromisoformat(merged.replace("Z", "+00:00"))
+                - dt.datetime.fromisoformat(created.replace("Z", "+00:00"))
+            ).total_seconds() / 60.0
+        except ValueError:
+            continue
+        if delta >= 0:
+            durations.append(delta)
+    if not durations:
+        return None, None
+    durations.sort()
+    n = len(durations)
+    mid = n // 2
+    median = durations[mid] if n % 2 else (durations[mid - 1] + durations[mid]) / 2.0
+    p90_idx = max(0, min(n - 1, -(-(9 * n) // 10) - 1))
+    return round(median, 1), round(durations[p90_idx], 1)
+
+
 def summarise(prs, counts, sample):
     messages = sum(counts.values())
     titles = [pr["title"].lower() for pr in prs]
+    cycle_p50, cycle_p90 = cycle_minutes(prs)
     return {
         "merged": len(prs),
         "steering_messages": messages,
         "steering_by_client": counts,
         "messages_per_merged_pr": round(messages / len(prs), 2) if prs else None,
+        "cycle_minutes_median": cycle_p50,
+        "cycle_minutes_p90": cycle_p90,
         "fix_prs": sum(bool(re.match(r"(fix|hotfix)\b", title)) for title in titles),
         "reverts": sum("revert" in title for title in titles),
         "large_prs": sum(size(pr) > LARGE for pr in prs),
@@ -156,9 +186,12 @@ def main():
         print(json.dumps(result, indent=2))
         return
     ratio = result["messages_per_merged_pr"]
+    p50, p90 = result["cycle_minutes_median"], result["cycle_minutes_p90"]
+    cycle = "n/a" if p50 is None else f"{p50:g}m / {p90:g}m"
     print(f"Merged PRs          {result['merged']}")
     print(f"Your messages       about {result['steering_messages']}")
     print(f"Messages per PR     {'n/a' if ratio is None else ratio}")
+    print(f"Cycle time p50/p90  {cycle}")
     print(f"Fix PRs / reverts   {result['fix_prs']} / {result['reverts']}")
     print(f"Over {LARGE:,} lines    {result['large_prs']}")
     if result["read_these"]:

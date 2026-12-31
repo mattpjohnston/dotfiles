@@ -49,6 +49,8 @@ add jakubkrehel/skills -s afk better-accessibility better-colors better-interfac
   better-motion better-typography better-ui better-writing break build-design explain-interface \
   interface-review state-machine upskill variant viewport-audit
 add janestreet/agent_skills -s socratic-tutor
+add mattpocock/skills -s codebase-design
+add mattpocock/skills -s tdd --rename tdd-seams
 add https://github.com/microsoft/playwright/tree/main/packages/playwright-core/src/tools/skills -s \
   playwright-cli playwright-component-testing playwright-trace
 add https://github.com/reactjs/react.dev/tree/main/.claude/skills/react-expert -s react-expert
@@ -61,3 +63,4 @@ add https://github.com/stripe/ai/tree/main/skills -s connect-recommend \
   stripe-projects
 add vercel-labs/agent-skills -s vercel-composition-patterns vercel-react-best-practices \
   vercel-react-view-transitions web-design-guidelines
+add vincentkoc/vstack -s garden-ci garden-tests tune-ci tune-flaky-tests
