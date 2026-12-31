@@ -342,6 +342,12 @@ function tokenizeJsTs(source) {
       tokens.push({ type: "number", value: source.slice(start, i), line });
       continue;
     }
+    // Spread operator so `...require("pkg")` is not mistaken for member access `.require`.
+    if (ch === "." && source[i + 1] === "." && source[i + 2] === ".") {
+      tokens.push({ type: "punct", value: "...", line });
+      i += 3;
+      continue;
+    }
     tokens.push({ type: "punct", value: ch, line });
     i += 1;
   }

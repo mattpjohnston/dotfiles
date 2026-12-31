@@ -213,6 +213,7 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
         '  "@playwright/test",',
         ")",
         'const interp = `${await import("nock")}`',
+        'const spread = { ...require("msw") }',
         'export * from"supertest"',
         "",
       ].join("\n"),
@@ -234,6 +235,7 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
           ["test/edge-cases.unit.test.ts", 11, "js-ts-unit-no-dom-or-network"],
           ["test/edge-cases.unit.test.ts", 14, "js-ts-unit-no-dom-or-network"],
           ["test/edge-cases.unit.test.ts", 15, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 16, "js-ts-unit-no-dom-or-network"],
           ["test/multiline.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
           ["test/multiline.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
@@ -261,6 +263,7 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
       assert.match(byLoc["test/edge-cases.unit.test.ts:11"], /e2e\/\*\.spec\.\*/);
       assert.match(byLoc["test/edge-cases.unit.test.ts:14"], /\*\.integration\.test\.\*/);
       assert.match(byLoc["test/edge-cases.unit.test.ts:15"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:16"], /\*\.integration\.test\.\*/);
     },
   );
 });
