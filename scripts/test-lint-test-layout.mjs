@@ -198,6 +198,24 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
         'import http from "node:http";',
         "",
       ].join("\n"),
+      "test/edge-cases.unit.test.ts": [
+        'import http from "http"',
+        'import https from"https"',
+        'export const helper = /don\'t break/',
+        'export { helper }',
+        'const fixture = `',
+        'import { render } from "@testing-library/react";',
+        'require("msw");',
+        '`',
+        'const msg = \'do not call require("msw") in unit tests\'',
+        'const dyn = await import("msw", { with: { type: "json" } })',
+        "const trailing = await import(",
+        '  "@playwright/test",',
+        ")",
+        'const interp = `${await import("nock")}`',
+        'export * from"supertest"',
+        "",
+      ].join("\n"),
       "test/checkout.integration.test.ts": 'import { setupServer } from "msw/node";\n',
       "test/pure.unit.test.ts": 'import { expect, test } from "vitest";\n',
     },
@@ -210,6 +228,12 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
         [
           ["test/card.component.test.tsx", 2, "js-ts-component-no-network-or-e2e"],
           ["test/card.component.test.tsx", 6, "js-ts-component-no-network-or-e2e"],
+          ["test/edge-cases.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 2, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 10, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 11, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 14, "js-ts-unit-no-dom-or-network"],
+          ["test/edge-cases.unit.test.ts", 15, "js-ts-unit-no-dom-or-network"],
           ["test/multiline.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
           ["test/multiline.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
@@ -231,6 +255,12 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
       assert.match(byLoc["test/card.component.test.tsx:6"], /e2e\/\*\.spec\.\*/);
       assert.match(byLoc["test/multiline.unit.test.ts:1"], /\*\.component\.test\.\*/);
       assert.match(byLoc["test/multiline.unit.test.ts:4"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:1"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:2"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:10"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:11"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:14"], /\*\.integration\.test\.\*/);
+      assert.match(byLoc["test/edge-cases.unit.test.ts:15"], /\*\.integration\.test\.\*/);
     },
   );
 });

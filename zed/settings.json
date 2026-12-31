@@ -21,6 +21,9 @@
 
   "default_open_behavior": "new_window",
   "cli_default_open_behavior": "new_window",
+  "markdown_preview": {
+    "open_markdown_files_in_preview": true
+  },
   "project_panel": {
     "default_width": 280
   },
