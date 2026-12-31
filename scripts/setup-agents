@@ -58,6 +58,8 @@ for client_doc in \
   "$HOME/.codex/AGENTS.md" \
   "$pi_dst/AGENTS.md" \
   "$HOME/.config/opencode/AGENTS.md" \
+  "$HOME/.config/amp/AGENTS.md" \
+  "$HOME/.grok/AGENTS.md" \
   "$HOME/.gemini/GEMINI.md" \
   "$HOME/.copilot/copilot-instructions.md"; do
   link_path "$agents_dst/AGENTS.md" "$client_doc"

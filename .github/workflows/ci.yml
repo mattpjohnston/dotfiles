@@ -55,6 +55,8 @@ jobs:
 
           HOME="$tmp_home" sh scripts/setup-agents
           test -L "$tmp_home/.agents/AGENTS.md"
+          test -L "$tmp_home/.config/amp/AGENTS.md"
+          test -L "$tmp_home/.grok/AGENTS.md"
           test -L "$tmp_home/.local/bin/lint-test-layout"
           test -f "$tmp_home/.pi/agent/settings.json"
           test "$(cat "$tmp_home/.agents/unrelated.txt")" = "keep-me"

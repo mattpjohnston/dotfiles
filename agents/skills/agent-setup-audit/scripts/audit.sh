@@ -22,6 +22,8 @@ for link in \
   "$HOME/.codex/AGENTS.md" \
   "$HOME/.pi/agent/AGENTS.md" \
   "$HOME/.config/opencode/AGENTS.md" \
+  "$HOME/.config/amp/AGENTS.md" \
+  "$HOME/.grok/AGENTS.md" \
   "$HOME/.gemini/GEMINI.md" \
   "$HOME/.copilot/copilot-instructions.md"; do
   if [ -L "$link" ]; then
