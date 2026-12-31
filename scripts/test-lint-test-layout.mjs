@@ -182,8 +182,20 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
       ].join("\n"),
       "test/card.component.test.tsx": [
         'import { render } from "@testing-library/react";',
-        'import { http } from "msw";',
-        'import { test } from "@playwright/test";',
+        "import {",
+        "  http,",
+        "  HttpResponse,",
+        '} from "msw";',
+        "const pw = await import(",
+        '  "@playwright/test"',
+        ");",
+        "",
+      ].join("\n"),
+      "test/multiline.unit.test.ts": [
+        "import {",
+        "  render,",
+        '} from "@testing-library/react";',
+        'import http from "node:http";',
         "",
       ].join("\n"),
       "test/checkout.integration.test.ts": 'import { setupServer } from "msw/node";\n',
@@ -197,7 +209,9 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
         violations.map((v) => [v.file, v.line, v.rule]),
         [
           ["test/card.component.test.tsx", 2, "js-ts-component-no-network-or-e2e"],
-          ["test/card.component.test.tsx", 3, "js-ts-component-no-network-or-e2e"],
+          ["test/card.component.test.tsx", 6, "js-ts-component-no-network-or-e2e"],
+          ["test/multiline.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
+          ["test/multiline.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 1, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 3, "js-ts-unit-no-dom-or-network"],
           ["test/pricing.unit.test.ts", 4, "js-ts-unit-no-dom-or-network"],
@@ -214,7 +228,9 @@ test("enforces testing-pyramid import boundaries on *.unit.test.* and *.componen
       assert.match(byLoc["test/pricing.unit.test.ts:5"], /e2e\/\*\.spec\.\*/);
       assert.match(byLoc["test/pricing.unit.test.ts:7"], /\*\.integration\.test\.\*/);
       assert.match(byLoc["test/card.component.test.tsx:2"], /\*\.integration\.test\.\*/);
-      assert.match(byLoc["test/card.component.test.tsx:3"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/card.component.test.tsx:6"], /e2e\/\*\.spec\.\*/);
+      assert.match(byLoc["test/multiline.unit.test.ts:1"], /\*\.component\.test\.\*/);
+      assert.match(byLoc["test/multiline.unit.test.ts:4"], /\*\.integration\.test\.\*/);
     },
   );
 });

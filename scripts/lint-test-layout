@@ -141,6 +141,7 @@ function stripBlockCommentsPreservingNewlines(source) {
 
 const DOM_PACKAGES = [
   "@testing-library/",
+  "@solidjs/testing-library",
   "jsdom",
   "happy-dom",
   "@happy-dom/",
@@ -150,6 +151,8 @@ const NETWORK_PACKAGES = [
   "msw",
   "nock",
   "supertest",
+  "node:http",
+  "node:https",
 ];
 
 const E2E_PACKAGES = [
@@ -187,6 +190,14 @@ function stripLineCommentPreservingStrings(line) {
   return line;
 }
 
+function lineNumberAt(text, offset) {
+  let line = 1;
+  for (let i = 0; i < offset; i += 1) {
+    if (text.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
 function checkJsTsPyramid(rel, name, fullPath, violations) {
   const isUnit = /\.unit\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
   const isComponent = /\.component\.(test|spec)\.[cm]?[jt]sx?$/i.test(name);
@@ -208,41 +219,47 @@ function checkJsTsPyramid(rel, name, fullPath, violations) {
     }
   }
 
-  const source = stripBlockCommentsPreservingNewlines(rawSource);
-  const lines = source.split(/\r?\n/);
+  const cleaned = stripBlockCommentsPreservingNewlines(rawSource)
+    .split(/\r?\n/)
+    .map(stripLineCommentPreservingStrings)
+    .join("\n");
 
-  for (let i = 0; i < lines.length; i += 1) {
-    const code = stripLineCommentPreservingStrings(lines[i]);
-    if (!code.trim()) continue;
-    const specs = [
-      ...code.matchAll(/^\s*import\s+(?:type\s+)?(?:[^"'`]*?\s+from\s+)?["']([^"']+)["']/g),
-      ...code.matchAll(/^\s*export\s+(?:type\s+)?[^"'`]*?\s+from\s+["']([^"']+)["']/g),
-      ...code.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
-    ];
-    for (const match of specs) {
-      const spec = match[1];
-      if (matchesPackagePrefix(spec, E2E_PACKAGES)) {
-        violations.push({
-          file: rel,
-          line: i + 1,
-          rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
-          message: `${isUnit ? "Unit" : "Component"} test imports browser E2E package \`${spec}\`; move browser tests to e2e/*.spec.*.`,
-        });
-      } else if (matchesPackagePrefix(spec, NETWORK_PACKAGES)) {
-        violations.push({
-          file: rel,
-          line: i + 1,
-          rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
-          message: `${isUnit ? "Unit" : "Component"} test imports network-mock package \`${spec}\`; move boundary/network tests to *.integration.test.*.`,
-        });
-      } else if (isUnit && matchesPackagePrefix(spec, DOM_PACKAGES)) {
-        violations.push({
-          file: rel,
-          line: i + 1,
-          rule: "js-ts-unit-no-dom-or-network",
-          message: `Unit test imports DOM package \`${spec}\`; move DOM tests to *.component.test.*.`,
-        });
-      }
+  const specs = [
+    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*import\s+(?:type\s+)?(?:[^"'`;]*?\s+from\s+)?["']([^"']+)["']/g),
+    ...cleaned.matchAll(/(?:^|[;\n])[ \t]*export\s+(?:type\s+)?[^"'`;]*?\s+from\s+["']([^"']+)["']/g),
+    ...cleaned.matchAll(/\b(?:import|require)\s*\(\s*["']([^"']+)["']\s*\)/g),
+  ];
+
+  const seen = new Set();
+  for (const match of specs) {
+    const spec = match[1];
+    const tokenOffset = match[0].search(/[A-Za-z]/);
+    const line = lineNumberAt(cleaned, match.index + (tokenOffset >= 0 ? tokenOffset : 0));
+    const key = `${line}:${spec}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+
+    if (matchesPackagePrefix(spec, E2E_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
+        message: `${isUnit ? "Unit" : "Component"} test imports browser E2E package \`${spec}\`; move browser tests to e2e/*.spec.*.`,
+      });
+    } else if (matchesPackagePrefix(spec, NETWORK_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: isUnit ? "js-ts-unit-no-dom-or-network" : "js-ts-component-no-network-or-e2e",
+        message: `${isUnit ? "Unit" : "Component"} test imports network package \`${spec}\`; move boundary/network tests to *.integration.test.*.`,
+      });
+    } else if (isUnit && matchesPackagePrefix(spec, DOM_PACKAGES)) {
+      violations.push({
+        file: rel,
+        line,
+        rule: "js-ts-unit-no-dom-or-network",
+        message: `Unit test imports DOM package \`${spec}\`; move DOM tests to *.component.test.*.`,
+      });
     }
   }
 }

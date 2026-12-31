@@ -59,11 +59,11 @@ Each test declares its tier in its filename and receives only the resources that
 
 ### Give agents "eyes" — diagnostic runner and temporal probes
 
-Pass/fail alone hides 500ms unit tests, leaked listeners, and leap-day bugs. Wire diagnostic test output (e.g. `repo-seed/templates/ts-test-harness/diagnostic-setup.mjs`) and run `project-check --run --probe` (which isolates `TMPDIR`, sets `TZ=America/Los_Angeles`, and exports `PROJECT_CHECK_PROBE=1` + `PROJECT_CHECK_PROBE_DATES` for test harnesses to consume) to surface:
+Pass/fail alone hides 500ms unit tests, leaked listeners, and leap-day bugs. Wire `repo-seed/templates/ts-test-harness/diagnostic-setup.mjs` from a Vitest setup file and run `project-check --run --probe` (which isolates `TMPDIR`, sets `TZ=America/Los_Angeles`, and exports `PROJECT_CHECK_PROBE=1` + `PROJECT_CHECK_PROBE_DATES` for date-sensitive tests to consume via `getProbeDates()`) to surface:
 
-- Per-test duration budget warnings on every run (e.g. >100ms unit, >500ms component, >2000ms integration).
-- Leaked `process`/`window` listeners, open handles, uncleaned timers, stray temp files, and env mutations.
-- Temporal and locale determinism probes across **New Year's Eve** (`2026-12-31T23:59:59Z`), **leap day** (`2028-02-29T12:00:00Z`), **DST transitions** (`2026-03-08`, `2026-11-01`), and non-UTC timezones (`America/Los_Angeles`).
+- Per-test duration budget warnings on every run (`unit` 100ms, `component` 500ms, `integration` 2000ms) via `diagnostic-setup.mjs`.
+- Leaked `process` listeners and stray `process.env` mutations via `diagnostic-setup.mjs` (add repo-specific checks for DOM/`window` listeners, open handles, timers, or leftover temp files where relevant).
+- Temporal and locale determinism probes across UTC and `America/Los_Angeles` **New Year's Eve** (`2026-12-31T23:59:59Z`, `2027-01-01T07:59:59Z`), **leap day** (`2028-02-29T12:00:00Z`), and **DST transitions** (`2026-03-08T09:59:59Z`, `2026-11-01T08:59:59Z`).
 
 ### Repeatable subsystem rewrite procedure
 
