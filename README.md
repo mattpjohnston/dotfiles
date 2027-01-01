@@ -157,4 +157,6 @@ Update plugins and parsers by hand:
 
 Run `update` in a new shell. It runs `scripts/update-tools`, which updates Homebrew packages, pnpm global packages, the editor tools, Pi extensions, uv's Python and tools, Rust, and agent skills. On ws, `update` also upgrades Fedora and Flatpak packages. Firmware and Neovim plugins are updated separately.
 
-Run `update skills` to update just the globally installed skills, including pstack and Cursor Team Kit. The skills CLI tracks sources on each machine. Updates do not add new skills from other hosts or run on a schedule.
+Run `update skills` on each machine to refresh globally installed skills, including pstack and Cursor Team Kit. It reports new skills in tracked sources without installing them. Updates do not run on a schedule.
+
+To check one source without installing anything, run `pnpm dlx skills@latest check -g --source emilkowalski/skills`. Review new skills before adding them to `scripts/setup-skills` and installing them on each machine.
